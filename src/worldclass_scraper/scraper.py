@@ -61,7 +61,6 @@ from worldclass_scraper.modules.progress import ProgressRenderer
 from worldclass_scraper.modules.retry import RetryPolicy, retry_async
 from worldclass_scraper.modules.utils import RESET, BOLD, GREEN, YELLOW, CYAN, MAGENTA, RED
 
-
 class AsyncWorldClassScraper:
 
     def __init__(
@@ -362,24 +361,88 @@ class AsyncWorldClassScraper:
     # ── procesamiento de un estado completo ───────────────────────────────────
 
     async def process_state(
-        self, estado: str, filtros: Dict[str, Any], limit: int = 0
+        self,
+        estado: str,
+        filtros: Dict[str, Any],
+        limit: int = 0,
+        resume: bool = False,
+        mode: str = 'worldclass',
     ) -> List[Dict[str, Any]]:
+        from worldclass_scraper.modules.utils import slugify
+
+        sede_str = filtros.get('sede', '') or ''
+        sede_slug = slugify(sede_str) if sede_str else 'sin-sede'
+        estado_slug = slugify(estado)
+
+        # ── leer índice de progreso ───────────────────────────────────────
+        start_page = 1
+        known_numbers: set[str] = set()
+        idx = {}
+        if resume:
+            idx = self.export_orchestrator.read_index(sede_slug, estado_slug, mode)
+            if idx:
+                saved_total = idx.get('total_paginas', 0)
+                saved_ultima = idx.get('ultima_pagina', 0)
+                known_numbers = {c.upper() for c in idx.get('contratos', [])}
+
+                if saved_total and saved_ultima >= saved_total:
+                    print(f'  ✓ Resume: {estado} [{sede_slug}] ya está completo ({saved_ultima}/{saved_total} págs) — omitiendo')
+                    return self.results
+                elif saved_ultima > 0:
+                    # siempre recorre página 1 para capturar contratos nuevos
+                    # y luego salta al punto donde se quedó
+                    start_page = saved_ultima + 1
+                    print(f'  ↷ Resume: {estado} [{sede_slug}] — continuando desde página {start_page} ({len(known_numbers)} contratos ya extraídos)')
+
         await self._goto(self.main_page, f"{self.base_url}{URLS['contratos']}")
         await self._wait(1)
 
         filter_manager = FilterManager(selectors=SELECTORS, base_url=self.base_url)
         await filter_manager.apply_filters(self.main_page, filtros, estado)
 
-        urls = await filter_manager.collect_contract_urls(
-            self.main_page, estado, self.output_dir, debug=DEBUG
+        # página 1 siempre (para detectar contratos nuevos), luego start_page
+        new_from_p1: List[str] = []
+        if resume and start_page > 1:
+            urls_p1, _ = await filter_manager.collect_contract_urls(
+                self.main_page, estado, self.output_dir, debug=DEBUG, start_page=1
+            )
+            # solo los que no están en el índice
+            new_from_p1 = [
+                u for u in urls_p1
+                if u.rstrip('/').split('/')[-1].upper() not in known_numbers
+            ]
+            if new_from_p1:
+                print(f'  ↷ {len(new_from_p1)} contrato(s) nuevo(s) detectado(s) en página 1')
+            # recargar filtros para volver a la lista paginada desde start_page
+            await self._goto(self.main_page, f"{self.base_url}{URLS['contratos']}")
+            await self._wait(1)
+            await filter_manager.apply_filters(self.main_page, filtros, estado)
+
+        urls_pending, total_pages = await filter_manager.collect_contract_urls(
+            self.main_page, estado, self.output_dir, debug=DEBUG, start_page=start_page
         )
+
+        # combinar nuevos de página 1 con los pendientes
+        urls = new_from_p1 + [u for u in urls_pending if u not in new_from_p1]
+
+        # filtrar los que ya están en el índice (por si alguno aparece en páginas pendientes también)
+        if known_numbers:
+            before = len(urls)
+            urls = [
+                u for u in urls
+                if u.rstrip('/').split('/')[-1].upper() not in known_numbers
+            ]
+            skipped = before - len(urls)
+            if skipped:
+                print(f'  ↷ {skipped} contrato(s) del índice omitidos')
+
         if limit and len(urls) > limit:
             print(f'  ⚠ Límite aplicado: {limit} de {len(urls)} contratos')
             urls = urls[:limit]
 
         if not urls:
-            print(f'  ℹ No se encontraron contratos para {estado}')
-            return []
+            print(f'  ℹ No hay contratos nuevos para {estado}')
+            return self.results
 
         total = len(urls)
         print(f'→ Extrayendo detalle de {total} contratos...')
@@ -393,8 +456,8 @@ class AsyncWorldClassScraper:
 
             results = await asyncio.gather(
                 *[asyncio.create_task(
-                    self._process_contract_with_timeout(url, estado, prefix, sede, idx, total)
-                  ) for idx, url in batch],
+                    self._process_contract_with_timeout(url, estado, prefix, sede, idx_n, total)
+                  ) for idx_n, url in batch],
                 return_exceptions=True,
             )
             for r in results:
@@ -410,6 +473,27 @@ class AsyncWorldClassScraper:
                 except Exception as exc:
                     self.logger.error(f'recreate_on_batch_error_failed={exc}')
                 await asyncio.sleep(self._calculate_delay(2.0))
+
+        # ── actualizar índice con los contratos recién extraídos ──────────
+        new_numbers = [
+            r.get('Numero_Contrato', '').strip()
+            for r in self.results
+            if r.get('Numero_Contrato', '').strip()
+        ]
+        all_numbers = list({*[c for c in idx.get('contratos', [])], *new_numbers})
+        ultima_pagina = (start_page - 1 + (total_pages - start_page + 1)) if start_page > 1 else total_pages
+        self.export_orchestrator.write_index(
+            sede_slug=sede_slug,
+            estado_slug=estado_slug,
+            mode=mode,
+            ultima_pagina=total_pages,
+            total_paginas=total_pages,
+            contratos=all_numbers,
+        )
+        self.logger.summary(
+            f'index_updated | sede={sede_slug} | estado={estado_slug}'
+            f' | paginas={total_pages} | contratos={len(all_numbers)}'
+        )
 
         self.progress.print_final(self.stats['processed'], total)
         return self.results
@@ -459,6 +543,72 @@ class AsyncWorldClassScraper:
             print(f'{GREEN}  Contract   : {RESET}{contract_url}')
         print(border)
 
+    def print_resume_progress(
+        self,
+        sitios_a_procesar: List[Dict[str, Any]],
+        estado_filter: str,
+        sede_filter: str,
+        mode: str,
+    ) -> None:
+        """Imprime una tabla de progreso previo leyendo los índices JSON disponibles."""
+        from worldclass_scraper.modules.utils import slugify
+
+        divider = f"{CYAN}{'-' * 62}{RESET}"
+        print(divider)
+        print(f'{BOLD}{CYAN} PROGRESO PREVIO  (--resume){RESET}')
+        print(f'{CYAN}  {"Estado":<16} {"Sede":<22} {"Extraídos":>10}  {"Páginas":<12}  {"Estado"}{RESET}')
+        print(divider)
+
+        total_extraidos = 0
+        total_pendientes = 0
+        has_any = False
+
+        for sitio in sitios_a_procesar:
+            filtros = sitio.get('filtros', {})
+            sede_cfg = sede_filter or filtros.get('sede', '')
+            sedes = [sede_cfg] if sede_cfg else sitio.get('sedes', [sede_cfg])
+            estados = [estado_filter] if estado_filter else sitio.get('estados', [])
+
+            for sede_name in sedes:
+                sede_slug = slugify(sede_name) if sede_name else 'sin-sede'
+                for est in estados:
+                    estado_slug = slugify(est)
+                    idx = self.export_orchestrator.read_index(sede_slug, estado_slug, mode)
+
+                    if idx:
+                        has_any = True
+                        ultima   = idx.get('ultima_pagina', 0)
+                        total_p  = idx.get('total_paginas', 0)
+                        extraidos = idx.get('extraidos', 0)
+                        total_extraidos += extraidos
+
+                        if total_p and ultima >= total_p:
+                            status = f'{GREEN}✓ completo{RESET}'
+                        else:
+                            pendiente = (total_p - ultima) if total_p else '?'
+                            total_pendientes += (total_p - ultima) if isinstance(pendiente, int) else 0
+                            status = f'{YELLOW}⏳ págs {ultima+1}-{total_p or "?"} pendientes{RESET}'
+
+                        paginas_str = f'{ultima}/{total_p}' if total_p else f'{ultima}/?'
+                    else:
+                        status = f'{CYAN}🆕 sin extracciones{RESET}'
+                        extraidos = 0
+                        paginas_str = '—'
+
+                    sede_label = (sede_name[:20] + '..') if len(sede_name) > 22 else sede_name
+                    print(
+                        f'  {est:<16} {sede_label:<22} {extraidos:>10}  {paginas_str:<12}  {status}'
+                    )
+
+        print(divider)
+        if has_any:
+            print(f'{GREEN}  Total extraídos   : {total_extraidos}{RESET}')
+            if total_pendientes:
+                print(f'{YELLOW}  Páginas pendientes: ~{total_pendientes} págs ({total_pendientes * 15} contratos aprox){RESET}')
+        else:
+            print(f'{CYAN}  Sin extracciones previas — se procesará todo desde cero{RESET}')
+        print(f"{CYAN}{'=' * 62}{RESET}")
+
     def _print_contract_result(self, url: str, estado: str, sede: str, success: bool, error: str = '') -> None:
         label = f'{GREEN}OK{RESET}' if success else f'{RED}ERROR{RESET}'
         location = f' [{sede}]' if sede else ''
@@ -483,7 +633,6 @@ class AsyncWorldClassScraper:
             print(f'[WARN] Servidor no responde: {target} ({exc})')
             return False
 
-
 # ── función main (punto de entrada programático) ──────────────────────────────
 
 async def main(
@@ -499,6 +648,7 @@ async def main(
     export_xlsx: Optional[bool] = None,
     check_server: bool = False,
     limit: int = 0,
+    resume: bool = False,
 ) -> None:
     print('WORLD CLASS SCRAPER - Extracción de Contratos')
 
@@ -514,6 +664,7 @@ async def main(
         f'START | modo={mode} | contract_url={contract_url}'
         f' | export_csv={export_csv} | export_xlsx={export_xlsx}'
         f' | limit={limit if limit else "todos"}'
+        f' | resume={resume}'
     )
 
     scraper = AsyncWorldClassScraper(
@@ -527,6 +678,12 @@ async def main(
     )
     scraper.print_dashboard(mode, contract_url, estado, sede, export_csv, export_xlsx)
     await scraper.start()
+
+    if resume:
+        sitios_preview = (
+            SITIOS if mode == 'todos' else [s for s in SITIOS if s['nombre'] == mode]
+        )
+        scraper.print_resume_progress(sitios_preview, estado, sede, mode)
 
     if check_server:
         sitio_cfg = next((s for s in SITIOS if s['nombre'] == mode), None)
@@ -593,7 +750,10 @@ async def main(
 
             for estado_item in estados_a_procesar:
                 print(f'→ Estado: {estado_item}')
-                await scraper.process_state(estado_item, site_filters, limit=limit)
+                await scraper.process_state(
+                    estado_item, site_filters,
+                    limit=limit, resume=resume, mode=mode,
+                )
 
             datos_globales.extend(scraper.results)
 

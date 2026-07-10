@@ -21,12 +21,10 @@ from collections import defaultdict
 from pathlib import Path
 from typing import Dict, List
 
-
 # ── tipos ──────────────────────────────────────────────────────────────────────
 
 LogSummary = Dict[str, int]
 AuditReport = Dict[str, LogSummary]
-
 
 # ── lectura ────────────────────────────────────────────────────────────────────
 
@@ -35,7 +33,6 @@ def read_log(path: Path) -> List[str]:
     if not path.exists():
         return []
     return path.read_text(encoding='utf-8').splitlines()
-
 
 # ── clasificación ──────────────────────────────────────────────────────────────
 
@@ -52,7 +49,6 @@ _PATTERNS: list[tuple[str, str]] = [
 ]
 
 _COMPILED = [(key, re.compile(pattern)) for key, pattern in _PATTERNS]
-
 
 def classify_line(line: str) -> str | None:
     """Clasifica una línea de log y retorna la categoría, o None si no aplica.
@@ -77,7 +73,6 @@ def classify_line(line: str) -> str | None:
 
     return None
 
-
 def summarize_log(lines: List[str]) -> LogSummary:
     """Cuenta eventos por categoría en una lista de líneas de log."""
     counts: LogSummary = defaultdict(int)
@@ -86,7 +81,6 @@ def summarize_log(lines: List[str]) -> LogSummary:
         if category:
             counts[category] += 1
     return dict(counts)
-
 
 # ── API pública ────────────────────────────────────────────────────────────────
 
@@ -132,7 +126,6 @@ def audit_logs(log_dir: str) -> AuditReport:
             'total_retries': total_retries,
         },
     }
-
 
 def format_report(report: AuditReport) -> str:
     """Formatea un AuditReport como texto legible para CLI o logging."""

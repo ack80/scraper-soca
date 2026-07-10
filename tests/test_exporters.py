@@ -234,3 +234,89 @@ class TestExportOrchestratorCombined:
             export_csv=True, export_xlsx=True
         ))
         assert len(saved) == 2
+
+
+# ── ExportOrchestrator — índice de progreso (resume) ─────────────────────────
+
+class TestExportOrchestratorIndex:
+    def _make_orch(self, tmp_path):
+        exp = ExcelExporter(str(tmp_path))
+        return ExportOrchestrator(exp, str(tmp_path))
+
+    # ── read_index ────────────────────────────────────────────────────────
+
+    def test_read_index_returns_empty_dict_when_no_file(self, tmp_path):
+        orch = self._make_orch(tmp_path)
+        result = orch.read_index('wcg-guayaquil', 'cash', 'worldclass')
+        assert result == {}
+
+    def test_read_index_returns_empty_dict_on_corrupt_json(self, tmp_path):
+        orch = self._make_orch(tmp_path)
+        path = orch._index_path('wcg-guayaquil', 'cash', 'worldclass')
+        import os
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, 'w') as f:
+            f.write('{ not valid json')
+        result = orch.read_index('wcg-guayaquil', 'cash', 'worldclass')
+        assert result == {}
+
+    # ── write_index ───────────────────────────────────────────────────────
+
+    def test_write_index_creates_file(self, tmp_path):
+        orch = self._make_orch(tmp_path)
+        orch.write_index('wcg-guayaquil', 'cash', 'worldclass', 20, 68, ['WCG001', 'WCG002'])
+        path = orch._index_path('wcg-guayaquil', 'cash', 'worldclass')
+        assert os.path.exists(path)
+
+    def test_write_index_stores_correct_fields(self, tmp_path):
+        import json
+        orch = self._make_orch(tmp_path)
+        orch.write_index('wcg-guayaquil', 'cash', 'worldclass', 20, 68, ['WCG001', 'WCG002'])
+        path = orch._index_path('wcg-guayaquil', 'cash', 'worldclass')
+        with open(path) as f:
+            data = json.load(f)
+        assert data['ultima_pagina'] == 20
+        assert data['total_paginas'] == 68
+        assert data['extraidos'] == 2
+        assert 'WCG001' in data['contratos']
+        assert 'WCG002' in data['contratos']
+
+    def test_write_then_read_roundtrip(self, tmp_path):
+        orch = self._make_orch(tmp_path)
+        contratos = ['WCG001', 'WCG002', 'WCG003']
+        orch.write_index('wc-santo-domingo', 'proce', 'worldclass', 5, 10, contratos)
+        result = orch.read_index('wc-santo-domingo', 'proce', 'worldclass')
+        assert result['ultima_pagina'] == 5
+        assert result['total_paginas'] == 10
+        assert result['extraidos'] == 3
+        assert set(result['contratos']) == set(contratos)
+
+    def test_write_index_overwrites_previous(self, tmp_path):
+        orch = self._make_orch(tmp_path)
+        orch.write_index('wcg-guayaquil', 'cash', 'worldclass', 20, 68, ['WCG001'])
+        orch.write_index('wcg-guayaquil', 'cash', 'worldclass', 68, 68, ['WCG001', 'WCG002'])
+        result = orch.read_index('wcg-guayaquil', 'cash', 'worldclass')
+        assert result['ultima_pagina'] == 68
+        assert result['extraidos'] == 2
+
+    def test_complete_state_detected(self, tmp_path):
+        """Un estado con ultima_pagina == total_paginas se considera completo."""
+        orch = self._make_orch(tmp_path)
+        orch.write_index('wcg-guayaquil', 'cash', 'worldclass', 68, 68, ['WCG001'])
+        idx = orch.read_index('wcg-guayaquil', 'cash', 'worldclass')
+        assert idx['ultima_pagina'] == idx['total_paginas']
+
+    def test_index_path_is_inside_reports_dir(self, tmp_path):
+        orch = self._make_orch(tmp_path)
+        path = orch._index_path('wcg-guayaquil', 'cash', 'worldclass')
+        assert 'worldclass' in path
+        assert 'wcg-guayaquil' in path
+        assert 'reports' in path
+        assert path.endswith('_index.json')
+
+    def test_write_index_empty_contratos_list(self, tmp_path):
+        orch = self._make_orch(tmp_path)
+        orch.write_index('wcg-guayaquil', 'cash', 'worldclass', 0, 68, [])
+        result = orch.read_index('wcg-guayaquil', 'cash', 'worldclass')
+        assert result['extraidos'] == 0
+        assert result['contratos'] == []

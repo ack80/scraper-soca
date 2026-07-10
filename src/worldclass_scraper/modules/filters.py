@@ -90,11 +90,40 @@ class FilterManager:
         estado: str,
         output_dir: str = '',
         debug: bool = False,
-    ) -> List[str]:
-        """Recorre todas las páginas de resultados y devuelve las URLs de contratos."""
+        start_page: int = 1,
+    ) -> tuple[List[str], int]:
+        """Recorre páginas de resultados y devuelve (urls, total_paginas).
+
+        Si start_page > 1, navega directamente a esa página antes de empezar
+        a recolectar, saltando las páginas ya procesadas.
+        Retorna también el total de páginas para que el caller pueda actualizar
+        el índice de progreso.
+        """
         urls: List[str] = []
-        pagina = 1
         total_pages = await self._determine_total_pages(page)
+
+        # ── saltar páginas ya procesadas ──────────────────────────────────
+        if start_page > 1:
+            effective_start = min(start_page, total_pages or start_page)
+            if total_pages and effective_start > total_pages:
+                # ya estaba completo
+                return [], total_pages
+            print(f'  ↷ Resume: saltando páginas 1-{effective_start - 1}, empezando en página {effective_start}')
+            siguiente = page.locator('ul.pagination li a')
+            # navegar directamente haciendo click en el número de página
+            page_link = page.locator(f'ul.pagination li a:text-is("{effective_start}")')
+            if await page_link.count() > 0:
+                await page_link.first.click()
+                try:
+                    await page.wait_for_load_state('networkidle', timeout=15000)
+                except Exception:
+                    pass
+                await page.wait_for_timeout(1500)
+                # re-leer total_pages desde la página a la que llegamos
+                total_pages = await self._determine_total_pages(page) or total_pages
+            pagina = effective_start
+        else:
+            pagina = 1
 
         while True:
             label = f'Página {pagina}/{total_pages}' if total_pages else f'Página {pagina}'
@@ -115,14 +144,14 @@ class FilterManager:
                 except Exception:
                     continue
 
-            if pagina == 1 and debug and output_dir:
+            if pagina == start_page and debug and output_dir:
                 debug_dir = os.path.join(output_dir, 'debug')
                 os.makedirs(debug_dir, exist_ok=True)
                 await page.screenshot(path=os.path.join(debug_dir, f'debug_paginacion_{estado}.png'))
 
             siguiente = page.locator('ul.pagination li:not(.disabled) a[rel="next"]')
             if await siguiente.count() == 0:
-                print(f'  ✓ Fin de paginación ({pagina} página(s), {len(urls)} contratos)')
+                print(f'  ✓ Fin de paginación ({pagina} página(s) recorridas, {len(urls)} contratos)')
                 break
 
             next_href = await siguiente.first.get_attribute('href')
@@ -139,7 +168,7 @@ class FilterManager:
             await page.wait_for_timeout(1500)
             pagina += 1
 
-        return urls
+        return urls, (total_pages or pagina)
 
     # ── privados ─────────────────────────────────────────────────────────────
 

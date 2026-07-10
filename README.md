@@ -78,6 +78,8 @@ AUTO_RECOVERY=true             # recupera concurrencia cuando se estabiliza
 --sede          Sede a procesar (default: la configurada en .env)
 --estado        Estado a extraer. Sin valor: procesa todos
 --limit N       Máximo de contratos por estado. 0 = todos (default: 0)
+--resume        Reanudar desde donde se quedó. Lee los índices JSON por sede/estado
+                y salta páginas y contratos ya extraídos.
 --csv           Exportar a CSV
 --xlsx          Exportar a Excel
 --timing-factor Float que multiplica los delays solo para esta ejecución
@@ -96,6 +98,9 @@ uv run python main.py --mode worldclass
 
 # Solo una sede y estado, con límite
 uv run python main.py --mode worldclass --sede 'WCG - GUAYAQUIL' --estado CASH --limit 500
+
+# Reanudar una extracción incompleta (salta páginas y contratos ya extraídos)
+uv run python main.py --mode worldclass --resume
 
 # Exportar a CSV y Excel, navegador visible
 uv run python main.py --mode worldclass --csv --xlsx --no-headless
@@ -180,3 +185,4 @@ uv lock --no-update             # actualizar lockfile sin subir versiones
 
 - [docs/architecture/ARCHITECTURE.md](docs/architecture/ARCHITECTURE.md)
 - [docs/DEVELOPMENT.md](docs/DEVELOPMENT.md)
+- [docs/DYNAMIC_BACKOFF_RECOVERY.md](docs/DYNAMIC_BACKOFF_RECOVERY.md)

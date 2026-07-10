@@ -23,6 +23,7 @@ def build_parser():
     parser.add_argument('--xlsx', action='store_true', default=None, help='Exportar resultado a Excel')
     parser.add_argument('--check-server', action='store_true', default=False, help='Verificar si el servidor está online antes de empezar')
     parser.add_argument('--limit', type=int, default=0, metavar='N', help='Máximo de contratos a procesar por estado. Por defecto 0 (todos).')
+    parser.add_argument('--resume', action='store_true', default=False, help='Saltar contratos ya extraídos en ejecuciones anteriores (lee los CSV del output-dir).')
     return parser
 
 
@@ -51,6 +52,7 @@ def main():
             export_xlsx=args.xlsx,
             check_server=args.check_server,
             limit=args.limit,
+            resume=args.resume,
         )
     )
 

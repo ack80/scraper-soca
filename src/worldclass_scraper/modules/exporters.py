@@ -23,7 +23,6 @@ import pandas as pd
 
 from worldclass_scraper.modules.utils import slugify
 
-
 # ── Interfaz ─────────────────────────────────────────────────────────────────
 
 class AbstractExporter(ABC):
@@ -42,7 +41,6 @@ class AbstractExporter(ABC):
     @abstractmethod
     def export_csv(self, rows: List[Dict[str, Any]], filepath: str) -> str:
         """Exporta rows como CSV a filepath. Retorna la ruta final escrita."""
-
 
 # ── Implementación concreta ───────────────────────────────────────────────────
 
@@ -115,7 +113,6 @@ class ExcelExporter(AbstractExporter):
         if isinstance(value, str) and len(value) > cls.MAX_CELL_LENGTH:
             return value[: cls.MAX_CELL_LENGTH - 3] + '...'
         return value
-
 
 # ── Orquestador de exportaciones ──────────────────────────────────────────────
 
@@ -249,3 +246,62 @@ class ExportOrchestrator:
     def _log(self, message: str) -> None:
         if self._logger:
             self._logger.summary(message)
+
+    # ── índice de progreso por sede/estado (resume) ───────────────────────────
+
+    def _index_path(self, sede_slug: str, estado_slug: str, mode: str) -> str:
+        """Ruta canónica del índice JSON para una combinación sede/estado/mode."""
+        reports_dir = os.path.join(self.output_dir, mode, sede_slug, 'reports')
+        return os.path.join(reports_dir, f'{sede_slug}_{estado_slug}_index.json')
+
+    def read_index(self, sede_slug: str, estado_slug: str, mode: str) -> dict:
+        """Lee el índice de progreso. Retorna dict vacío si no existe o está corrupto.
+
+        Estructura del índice::
+
+            {
+                "sede": "wcg-guayaquil",
+                "estado": "cash",
+                "mode": "worldclass",
+                "ultima_pagina": 20,
+                "total_paginas": 68,
+                "extraidos": 300,
+                "contratos": ["WCG001", "WCG002", ...],
+                "fecha": "2026-07-09"
+            }
+        """
+        import json
+        path = self._index_path(sede_slug, estado_slug, mode)
+        if not os.path.exists(path):
+            return {}
+        try:
+            with open(path, encoding='utf-8') as fh:
+                return json.load(fh)
+        except Exception:
+            return {}
+
+    def write_index(
+        self,
+        sede_slug: str,
+        estado_slug: str,
+        mode: str,
+        ultima_pagina: int,
+        total_paginas: int,
+        contratos: list[str],
+    ) -> None:
+        """Escribe o actualiza el índice de progreso para una sede/estado/mode."""
+        import json
+        path = self._index_path(sede_slug, estado_slug, mode)
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        data = {
+            'sede':          sede_slug,
+            'estado':        estado_slug,
+            'mode':          mode,
+            'ultima_pagina': ultima_pagina,
+            'total_paginas': total_paginas,
+            'extraidos':     len(contratos),
+            'contratos':     contratos,
+            'fecha':         __import__('datetime').date.today().isoformat(),
+        }
+        with open(path, 'w', encoding='utf-8') as fh:
+            json.dump(data, fh, ensure_ascii=False, indent=2)

@@ -154,7 +154,7 @@ class TestCollectContractUrlsSinglePage:
     def test_returns_absolute_urls(self):
         page = self._build_page(['/vercontrato/1', '/vercontrato/2'])
         manager = make_manager()
-        urls = asyncio.run(manager.collect_contract_urls(page, 'CASH'))
+        urls, _ = asyncio.run(manager.collect_contract_urls(page, 'CASH'))
         assert urls == [
             'https://example.com/vercontrato/1',
             'https://example.com/vercontrato/2',
@@ -163,7 +163,7 @@ class TestCollectContractUrlsSinglePage:
     def test_preserves_already_absolute_urls(self):
         page = self._build_page(['https://other.com/vercontrato/99'])
         manager = make_manager()
-        urls = asyncio.run(manager.collect_contract_urls(page, 'CASH'))
+        urls, _ = asyncio.run(manager.collect_contract_urls(page, 'CASH'))
         assert urls == ['https://other.com/vercontrato/99']
 
     def test_skips_none_hrefs(self):
@@ -191,19 +191,19 @@ class TestCollectContractUrlsSinglePage:
 
         page.locator.side_effect = locator_factory
         manager = make_manager()
-        urls = asyncio.run(manager.collect_contract_urls(page, 'CASH'))
+        urls, _ = asyncio.run(manager.collect_contract_urls(page, 'CASH'))
         assert urls == ['https://example.com/vercontrato/5']
 
     def test_deduplicates_urls(self):
         page = self._build_page(['/vercontrato/1', '/vercontrato/1'])
         manager = make_manager()
-        urls = asyncio.run(manager.collect_contract_urls(page, 'CASH'))
+        urls, _ = asyncio.run(manager.collect_contract_urls(page, 'CASH'))
         assert len(urls) == 1
 
     def test_empty_page_returns_empty_list(self):
         page = self._build_page([])
         manager = make_manager()
-        urls = asyncio.run(manager.collect_contract_urls(page, 'CASH'))
+        urls, _ = asyncio.run(manager.collect_contract_urls(page, 'CASH'))
         assert urls == []
 
 
@@ -271,7 +271,7 @@ class TestCollectContractUrlsMultiPage:
         page.locator.side_effect = locator_factory
 
         manager = make_manager()
-        urls = asyncio.run(manager.collect_contract_urls(page, 'CASH'))
+        urls, total_pages = asyncio.run(manager.collect_contract_urls(page, 'CASH'))
 
         # debe haber navegado exactamente a la página 2
         page.goto.assert_called_once_with(
@@ -281,3 +281,4 @@ class TestCollectContractUrlsMultiPage:
             'https://example.com/vercontrato/1',
             'https://example.com/vercontrato/2',
         ]
+        assert total_pages == 2
