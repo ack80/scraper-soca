@@ -57,7 +57,7 @@ from worldclass_scraper.modules.extractors import ContractExtractor
 from worldclass_scraper.modules.exporters import ExcelExporter, ExportOrchestrator
 from worldclass_scraper.modules.filters import FilterManager
 from worldclass_scraper.modules.logging import ScraperLogger
-from worldclass_scraper.modules.progress import ProgressRenderer
+from worldclass_scraper.modules.progress import ProgressRenderer, TimeEstimator
 from worldclass_scraper.modules.retry import RetryPolicy, retry_async
 from worldclass_scraper.modules.utils import RESET, BOLD, GREEN, YELLOW, CYAN, MAGENTA, RED
 
@@ -117,6 +117,7 @@ class AsyncWorldClassScraper:
             logger=self.logger,
         )
         self.progress = ProgressRenderer()
+        self.time_estimator: Optional[TimeEstimator] = None
 
         # ── estado mutable de ejecución ───────────────────────────────────
         self.main_page = None
@@ -293,7 +294,7 @@ class AsyncWorldClassScraper:
     async def _process_contract(
         self, url: str, estado: str, prefix: str, sede: str, index: int, total: int
     ) -> None:
-        print(f'  {CYAN}→ Procesando contrato {index}/{total}{RESET}: {url}')
+        print(f'  {CYAN}→ [{index}/{total}]{RESET}: {url}')
 
         async def extract_action() -> Optional[Dict[str, Any]]:
             return await self.extract_contract_page(url, estado, sede)
@@ -314,16 +315,22 @@ class AsyncWorldClassScraper:
                 await self._append_result(detail, prefix)
                 self.stats['extracted'] += 1
                 self.concurrency_ctrl.on_success()
+                if self.time_estimator:
+                    self.time_estimator.tick()
                 self._print_contract_result(url, estado, sede, True)
             else:
                 self.stats['skips'] += 1
                 self.logger.skip(f'sitio={self.current_site} | estado={estado} | url={url} | motivo=sin datos útiles')
+                if self.time_estimator:
+                    self.time_estimator.tick()
                 self._print_contract_result(url, estado, sede, False, 'sin datos útiles')
         except Exception as exc:
             msg = str(exc)
             self.logger.error(f'extract_failed={self.current_site} | estado={estado} | url={url} | mensaje={msg}')
             self.concurrency_ctrl.on_error(msg)
             self.stats['errors'] += 1
+            if self.time_estimator:
+                self.time_estimator.tick()
             self._print_contract_result(url, estado, sede, False, msg)
         finally:
             self.stats['processed'] += 1
@@ -381,18 +388,30 @@ class AsyncWorldClassScraper:
         if resume:
             idx = self.export_orchestrator.read_index(sede_slug, estado_slug, mode)
             if idx:
-                saved_total = idx.get('total_paginas', 0)
+                saved_total  = idx.get('total_paginas', 0)
                 saved_ultima = idx.get('ultima_pagina', 0)
                 known_numbers = {c.upper() for c in idx.get('contratos', [])}
+                is_migrated   = idx.get('migrated', False)
 
                 if saved_total and saved_ultima >= saved_total:
                     print(f'  ✓ Resume: {estado} [{sede_slug}] ya está completo ({saved_ultima}/{saved_total} págs) — omitiendo')
                     return self.results
+
                 elif saved_ultima > 0:
-                    # siempre recorre página 1 para capturar contratos nuevos
-                    # y luego salta al punto donde se quedó
+                    # índice generado por el scraper nuevo — saltar al punto exacto
                     start_page = saved_ultima + 1
                     print(f'  ↷ Resume: {estado} [{sede_slug}] — continuando desde página {start_page} ({len(known_numbers)} contratos ya extraídos)')
+
+                elif is_migrated and known_numbers:
+                    # índice migrado: no sabemos la página exacta con certeza.
+                    # Recorremos la paginación completa pero filtramos los contratos
+                    # ya conocidos — garantiza integridad sin riesgo de saltar contratos.
+                    print(
+                        f'  ↷ Resume (migrado): {estado} [{sede_slug}] — '
+                        f'{len(known_numbers)} contratos conocidos, '
+                        f'recorriendo paginación completa y filtrando'
+                    )
+                    # start_page = 1 (default — no estimamos)
 
         await self._goto(self.main_page, f"{self.base_url}{URLS['contratos']}")
         await self._wait(1)
@@ -446,6 +465,12 @@ class AsyncWorldClassScraper:
 
         total = len(urls)
         print(f'→ Extrayendo detalle de {total} contratos...')
+
+        # ── panel de inicio con ETA ───────────────────────────────────────
+        self.time_estimator = TimeEstimator(total=total)
+        self.time_estimator.start()
+        self.time_estimator.print_panel(estado=estado, sede=sede_str)
+
         prefix = f'{self.current_site}_{estado}'.replace(' ', '_')
         sede = filtros.get('sede', '')
 
@@ -496,6 +521,10 @@ class AsyncWorldClassScraper:
         )
 
         self.progress.print_final(self.stats['processed'], total)
+        if self.time_estimator:
+            print(f'\n  {GREEN}🏁 Completado:{RESET} {self.time_estimator.done}/{total} contratos '
+                  f'en {BOLD}{self.time_estimator.elapsed_str()}{RESET} '
+                  f'· velocidad media: {self.time_estimator.speed_str()}')
         return self.results
 
     # ── exportación (delegada al orquestador) ────────────────────────────────
@@ -610,11 +639,23 @@ class AsyncWorldClassScraper:
         print(f"{CYAN}{'=' * 62}{RESET}")
 
     def _print_contract_result(self, url: str, estado: str, sede: str, success: bool, error: str = '') -> None:
-        label = f'{GREEN}OK{RESET}' if success else f'{RED}ERROR{RESET}'
+        label = f'{GREEN}✅{RESET}' if success else f'{RED}❌{RESET}'
         location = f' [{sede}]' if sede else ''
-        msg = f'[{label}] {url}{location} (estado={estado})'
+        contract_id = url.rstrip('/').split('/')[-1]
+        msg = f'  {label} {contract_id}{location}'
         if error:
-            msg += f' - {error}'
+            msg += f' {RED}→ {error}{RESET}'
+
+        # mostrar ETA inline cada 10 contratos procesados
+        est = self.time_estimator
+        if est and est.done > 0 and est.done % 10 == 0:
+            speed = est.speed_str()
+            pct = min(100, int(est.done * 100 / est.total)) if est.total > 0 else 0
+            msg += (
+                f'\n  {CYAN}📊 {est.done}/{est.total} ({pct}%)'
+                f' · {speed}'
+                f' · 🏁 Hora estimada de finalización: {BOLD}{est.eta_full_str()}{RESET}'
+            )
         print(msg)
 
     async def check_server_online(self, url: Optional[str] = None) -> bool:

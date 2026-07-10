@@ -193,7 +193,22 @@ def _install_dummy_scraper_dependencies():
             return ''
         def print_final(self, current, total):
             pass
+
+    class DummyTimeEstimator:
+        def __init__(self, total=0, window=20):
+            self.total = total
+            self.done = 0
+            self.pending = total
+        def start(self): pass
+        def tick(self): self.done += 1
+        def eta_str(self): return '...'
+        def eta_clock_str(self): return '...'
+        def elapsed_str(self): return '0s'
+        def speed_str(self): return '...'
+        def print_panel(self, estado='', sede=''): pass
+
     progress_module.ProgressRenderer = DummyProgressRenderer
+    progress_module.TimeEstimator = DummyTimeEstimator
     sys.modules['worldclass_scraper.modules.progress'] = progress_module
 
     concurrency_module = types.ModuleType('worldclass_scraper.modules.concurrency')
