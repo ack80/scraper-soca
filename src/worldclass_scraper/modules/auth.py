@@ -66,6 +66,43 @@ class AsyncAuthManager:
 
     # ── flujo de login ──────────────────────────────────────────────────────
 
+    async def is_session_valid(self, page: Page, base_url: str, probe_path: str = '/contratos') -> bool:
+        """Navega a una ruta protegida y verifica que no haya redirección a login.
+
+        Útil para detectar sesiones expiradas antes de intentar extraer datos.
+        """
+        try:
+            await page.goto(f'{base_url}{probe_path}', wait_until='domcontentloaded', timeout=30000)
+            try:
+                await page.wait_for_load_state('networkidle', timeout=10000)
+            except Exception:
+                pass
+            return 'login' not in page.url.lower()
+        except Exception:
+            return False
+
+    async def ensure_authenticated(
+        self,
+        page: Page,
+        email: str,
+        password: str,
+        base_url: str,
+        selectors: Optional[Dict[str, str]] = None,
+        output_dir: str = 'output',
+    ) -> bool:
+        """Garantiza que la sesión es válida. Si expiró, hace login y retorna True/False.
+
+        Patrón de uso:
+            ok = await auth.ensure_authenticated(page, email, password, base_url)
+            if not ok:
+                raise RuntimeError('No se pudo autenticar')
+        """
+        if await self.is_session_valid(page, base_url):
+            return True
+        print('[INFO] Sesión expirada — reautenticando...')
+        return await self.login(page, email, password, base_url,
+                                selectors=selectors, output_dir=output_dir)
+
     async def login(
         self,
         page: Page,

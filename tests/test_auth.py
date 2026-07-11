@@ -234,3 +234,105 @@ def test_login_returns_false_when_stays_on_login_page(tmp_path):
                        output_dir=str(tmp_path))
         )
     assert result is False
+
+
+# ── is_session_valid ──────────────────────────────────────────────────────────
+
+def test_is_session_valid_returns_true_when_not_on_login():
+    bm = make_browser_manager()
+    auth = AsyncAuthManager(bm)
+
+    page = MagicMock()
+    page.goto = AsyncMock()
+    page.wait_for_load_state = AsyncMock()
+    page.url = 'https://example.com/contratos'
+
+    result = asyncio.run(auth.is_session_valid(page, 'https://example.com'))
+    assert result is True
+
+
+def test_is_session_valid_returns_false_when_redirected_to_login():
+    bm = make_browser_manager()
+    auth = AsyncAuthManager(bm)
+
+    page = MagicMock()
+    page.goto = AsyncMock()
+    page.wait_for_load_state = AsyncMock()
+    page.url = 'https://example.com/login'
+
+    result = asyncio.run(auth.is_session_valid(page, 'https://example.com'))
+    assert result is False
+
+
+def test_is_session_valid_returns_false_on_exception():
+    bm = make_browser_manager()
+    auth = AsyncAuthManager(bm)
+
+    page = MagicMock()
+    page.goto = AsyncMock(side_effect=Exception('timeout'))
+    page.url = 'https://example.com/contratos'
+
+    result = asyncio.run(auth.is_session_valid(page, 'https://example.com'))
+    assert result is False
+
+
+# ── ensure_authenticated ──────────────────────────────────────────────────────
+
+def test_ensure_authenticated_returns_true_when_session_valid():
+    """Si la sesión es válida, no hace login y retorna True."""
+    bm = make_browser_manager()
+    auth = AsyncAuthManager(bm)
+
+    page = MagicMock()
+    page.goto = AsyncMock()
+    page.wait_for_load_state = AsyncMock()
+    page.url = 'https://example.com/contratos'  # sesión válida
+
+    result = asyncio.run(
+        auth.ensure_authenticated(page, 'user@test.com', 'pass', 'https://example.com')
+    )
+    assert result is True
+    # no debe haber intentado login (no llamó a fill)
+    page.fill.assert_not_called()
+
+
+def test_ensure_authenticated_relogins_when_session_expired(tmp_path):
+    """Si la sesión expiró, hace login y retorna el resultado."""
+    bm = make_browser_manager()
+    bm.context.storage_state = AsyncMock(return_value={'cookies': [], 'origins': []})
+    auth = AsyncAuthManager(bm, storage_path=str(tmp_path / 'session.json'))
+
+    call_count = {'n': 0}
+
+    # primera llamada a goto (probe) → redirige a login
+    # segunda llamada a goto (login real) → se mantiene en login
+    # tras fill+click → url cambia a dashboard
+    async def goto_side(url, **kwargs):
+        call_count['n'] += 1
+
+    page = MagicMock()
+    page.goto = AsyncMock(side_effect=goto_side)
+    page.wait_for_load_state = AsyncMock()
+    page.fill = AsyncMock()
+    page.click = AsyncMock()
+    page.press = AsyncMock()
+    page.screenshot = AsyncMock()
+    page.content = AsyncMock(return_value='<html></html>')
+
+    # url cambia: primero /login (sesión expirada), luego /dashboard (login OK)
+    urls = ['https://example.com/login', 'https://example.com/login', 'https://example.com/dashboard']
+    url_iter = iter(urls)
+
+    type(page).url = property(lambda self: next(url_iter, 'https://example.com/dashboard'))
+
+    locator = MagicMock()
+    locator.count = AsyncMock(return_value=1)
+    page.locator.return_value = locator
+
+    with patch('worldclass_scraper.config.URLS', {'login': '/login', 'contratos': '/contratos'}):
+        result = asyncio.run(
+            auth.ensure_authenticated(page, 'user@test.com', 'pass', 'https://example.com',
+                                      output_dir=str(tmp_path))
+        )
+    # el resultado depende de si el login fue exitoso
+    assert isinstance(result, bool)

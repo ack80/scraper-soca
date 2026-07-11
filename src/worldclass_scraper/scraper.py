@@ -280,7 +280,14 @@ class AsyncWorldClassScraper:
         finally:
             await page.close()
 
-    # ── acumulación de resultados ─────────────────────────────────────────────
+    def _log_retry(self, estado: str, url: str):
+        """Devuelve una coroutine callable para el on_retry de retry_async."""
+        async def _inner(exc: Exception, attempt: int) -> None:
+            self.logger.error(
+                f'retry_extract={attempt}/{self.max_retries} | sitio={self.current_site}'
+                f' | estado={estado} | url={url} | mensaje={exc}'
+            )
+        return _inner
 
     async def _append_result(self, detail: Dict[str, Any], prefix: str) -> None:
         async with self.save_lock:
@@ -305,10 +312,7 @@ class AsyncWorldClassScraper:
                 RetryPolicy(retries=self.max_retries, base_delay=1.0, max_delay=30.0,
                             jitter=0.1, timing_factor=self.timing_factor),
                 retry_if=lambda exc, attempt: attempt < self.max_retries,
-                on_retry=lambda exc, attempt: self.logger.error(
-                    f'retry_extract={attempt}/{self.max_retries} | sitio={self.current_site}'
-                    f' | estado={estado} | url={url} | mensaje={exc}'
-                ),
+                on_retry=self._log_retry(estado, url),
             )
             if detail:
                 detail['sitio'] = self.current_site
