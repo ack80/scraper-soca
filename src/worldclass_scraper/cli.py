@@ -1,6 +1,7 @@
 import argparse
 import asyncio
 import os
+from worldclass_scraper.schemas import registered_names
 from worldclass_scraper.scraper import main as scraper_main
 
 DEFAULT_OUTPUT_DIR = 'output'
@@ -8,8 +9,13 @@ DEFAULT_LOG_DIR = 'logs'
 
 
 def build_parser():
-    parser = argparse.ArgumentParser(description='Scraper de contratos World Class')
-    parser.add_argument('--mode', default='todos', choices=['todos', 'worldclass', 'discovery'], help='Modo de ejecución')
+    sites = registered_names()
+    parser = argparse.ArgumentParser(description='Scraper de contratos')
+    parser.add_argument(
+        '--mode', default='todos',
+        choices=['todos'] + sites,
+        help=f'Sitio a procesar: todos | {" | ".join(sites)} (default: todos)',
+    )
     parser.add_argument('--timing-factor', type=float, default=1.0, help='Factor de espera para el scraper')
     parser.add_argument('--headless', action='store_true', help='Ejecutar en modo headless')
     parser.add_argument('--no-headless', dest='headless', action='store_false', help='Mostrar navegador')
@@ -17,13 +23,13 @@ def build_parser():
     parser.add_argument('--log-dir', default=DEFAULT_LOG_DIR, help='Directorio de archivos de log')
     parser.add_argument('--output-dir', default=DEFAULT_OUTPUT_DIR, help='Directorio de salida')
     parser.add_argument('--contract-url', default='', help='URL de contrato directo para extraer un solo contrato')
-    parser.add_argument('--estado', default='', help='Estado a extraer en el modo normal; deja vacío para procesar todos los estados')
-    parser.add_argument('--sede', default='', help='Sede a usar para el scrapping completo; deja vacío para usar la sede del config')
+    parser.add_argument('--estado', default='', help='Estado a extraer; vacío = todos los estados')
+    parser.add_argument('--sede', default='', help='Sede a procesar; vacío = sede por defecto del schema')
     parser.add_argument('--csv', action='store_true', default=None, help='Exportar resultado a CSV')
     parser.add_argument('--xlsx', action='store_true', default=None, help='Exportar resultado a Excel')
     parser.add_argument('--check-server', action='store_true', default=False, help='Verificar si el servidor está online antes de empezar')
-    parser.add_argument('--limit', type=int, default=0, metavar='N', help='Máximo de contratos a procesar por estado. Por defecto 0 (todos).')
-    parser.add_argument('--resume', action='store_true', default=False, help='Saltar contratos ya extraídos en ejecuciones anteriores (lee los CSV del output-dir).')
+    parser.add_argument('--limit', type=int, default=0, metavar='N', help='Máximo de contratos por estado. 0 = todos')
+    parser.add_argument('--resume', action='store_true', default=False, help='Reanudar desde índices de progreso existentes')
     return parser
 
 

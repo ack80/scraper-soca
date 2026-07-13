@@ -1,7 +1,10 @@
-"""Inspecciona una página de contrato para diagnosticar por qué el extractor devuelve None.
+"""Inspecciona una página de contrato para diagnosticar extracción vacía.
+
+Detecta automáticamente worldclass vs discovery desde la URL.
 
 Uso:
     uv run python scripts/debug_contract.py --url https://worldclass.systemsoca.com/vercontrato/3636
+    uv run python scripts/debug_contract.py --url https://discovery.systemsoca.com/vercontrato/87 --estado CASH --sede "DC - MORERIA"
 """
 import asyncio
 import argparse
@@ -14,13 +17,32 @@ if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
 
 
+def detect_site(url: str):
+    """Detecta el schema correcto desde la URL del contrato."""
+    from worldclass_scraper.schemas import REGISTRY
+    for name, schema in REGISTRY.items():
+        if name in url:
+            return schema
+    # fallback al primero registrado
+    return list(REGISTRY.values())[0]
+
+
 async def inspect(url: str, estado: str, sede: str) -> None:
-    from worldclass_scraper.config import (
-        PAGE_NAVIGATION_TIMEOUT, PAGE_ACTION_TIMEOUT, HEADLESS
-    )
+    from worldclass_scraper.config import PAGE_NAVIGATION_TIMEOUT, PAGE_ACTION_TIMEOUT, HEADLESS
     from worldclass_scraper.modules.browser import AsyncBrowserManager
     from worldclass_scraper.modules.auth import AsyncAuthManager
     from worldclass_scraper.modules.extractors import ContractExtractor
+
+    schema     = detect_site(url)
+    base_url   = schema.base_url
+    email      = schema.email
+    password   = schema.password
+    output_dir = f'output/{schema.name}'
+    session    = f'{output_dir}/auth_session.json'
+
+    print(f'Modo detectado : {schema.name}')
+    print(f'Base URL       : {base_url}')
+    print(f'Email          : {email}')
 
     browser = AsyncBrowserManager(
         headless=HEADLESS,
@@ -29,7 +51,7 @@ async def inspect(url: str, estado: str, sede: str) -> None:
     )
     await browser.start()
 
-    auth = AsyncAuthManager(browser, storage_path='output/worldclass/auth_session.json')
+    auth = AsyncAuthManager(browser, storage_path=session)
     try:
         await auth.load_session()
     except Exception as e:
@@ -37,10 +59,9 @@ async def inspect(url: str, estado: str, sede: str) -> None:
 
     page = await browser.new_page()
 
-    from worldclass_scraper.config import EMAIL, PASSWORD
     ok = await auth.ensure_authenticated(
-        page, EMAIL, PASSWORD, 'https://worldclass.systemsoca.com',
-        output_dir='output/worldclass'
+        page, email, password, base_url,
+        output_dir=output_dir,
     )
     if not ok:
         print('[ERROR] No se pudo autenticar')
@@ -67,7 +88,7 @@ async def inspect(url: str, estado: str, sede: str) -> None:
     # inputs con placeholder
     inputs = await page.locator('input[placeholder]').all()
     print(f'Inputs con placeholder: {len(inputs)}')
-    for inp in inputs[:8]:
+    for inp in inputs[:10]:
         ph  = await inp.get_attribute('placeholder')
         val = await inp.input_value()
         print(f'  [{ph}] = {repr(val)}')
@@ -81,17 +102,20 @@ async def inspect(url: str, estado: str, sede: str) -> None:
 
     # intentar extracción real
     print('\n--- Extracción con ContractExtractor ---')
-    extractor = ContractExtractor('output/worldclass', debug=False)
+    extractor = ContractExtractor(schema, output_dir, debug=False)
     detail = await extractor.extract(page, url, estado, sede)
     if detail:
         for k, v in detail.items():
-            print(f'  {k:<35}: {repr(v)}')
+            if v:  # solo mostrar campos con valor
+                print(f'  {k:<35}: {repr(v)}')
+        empty = [k for k, v in detail.items() if not v]
+        if empty:
+            print(f'\n  Campos vacíos: {empty}')
     else:
-        print('  → detail = None')
-        # guardar HTML para inspección manual
-        html_path = 'output/debug/debug_recover_contract.html'
+        print('  → detail = None (página no reconocida)')
         import os
-        os.makedirs('output/debug', exist_ok=True)
+        html_path = f'{output_dir}/debug/debug_contract_{url.split("/")[-1]}.html'
+        os.makedirs(f'{output_dir}/debug', exist_ok=True)
         with open(html_path, 'w', encoding='utf-8') as fh:
             fh.write(await page.content())
         print(f'  → HTML guardado en {html_path}')
@@ -101,9 +125,10 @@ async def inspect(url: str, estado: str, sede: str) -> None:
 
 def main():
     parser = argparse.ArgumentParser()
-    parser.add_argument('--url',    default='https://worldclass.systemsoca.com/vercontrato/3636')
-    parser.add_argument('--estado', default='CERO')
-    parser.add_argument('--sede',   default='WCG - GUAYAQUIL')
+    parser.add_argument('--url',    required=True,
+                        help='URL del contrato a inspeccionar')
+    parser.add_argument('--estado', default='CASH')
+    parser.add_argument('--sede',   default='')
     args = parser.parse_args()
     asyncio.run(inspect(args.url, args.estado, args.sede))
 

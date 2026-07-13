@@ -94,7 +94,7 @@ class AsyncWorldClassScraper:
             action_timeout=PAGE_ACTION_TIMEOUT,
         )
         self.logger = ScraperLogger(self.log_dir)
-        self.extractor = ContractExtractor(self.output_dir, debug=DEBUG)
+        self.extractor: Optional[ContractExtractor] = None  # se asigna por sitio en el loop
         self.exporter = ExcelExporter(self.output_dir)
         self.export_orchestrator = ExportOrchestrator(
             exporter=self.exporter,
@@ -133,6 +133,11 @@ class AsyncWorldClassScraper:
     @property
     def concurrency(self) -> int:
         return self.concurrency_ctrl.concurrency
+
+    def set_schema(self, schema) -> None:
+        """Configura el schema del sitio activo. Llamar antes de procesar cada sitio."""
+        from worldclass_scraper.modules.extractors import ContractExtractor
+        self.extractor = ContractExtractor(schema, self.output_dir, debug=DEBUG)
 
     # ── ciclo de vida del navegador ───────────────────────────────────────────
 
@@ -192,12 +197,16 @@ class AsyncWorldClassScraper:
     # ── login ─────────────────────────────────────────────────────────────────
 
     async def login(self) -> bool:
+        # usar selectores del schema si está disponible, si no fallback a SELECTORS global
+        selectors = SELECTORS
+        if self.extractor and hasattr(self.extractor, 'schema'):
+            selectors = self.extractor.schema.selectors
         return await self.auth_manager.login(
             page=self.main_page,
             email=self.email,
             password=self.password,
             login_url=self.base_url,
-            selectors=SELECTORS,
+            selectors=selectors,
             output_dir=self.output_dir,
         )
 
@@ -420,7 +429,10 @@ class AsyncWorldClassScraper:
         await self._goto(self.main_page, f"{self.base_url}{URLS['contratos']}")
         await self._wait(1)
 
-        filter_manager = FilterManager(selectors=SELECTORS, base_url=self.base_url)
+        filter_manager = FilterManager(
+            selectors=self.extractor.schema.selectors if self.extractor else SELECTORS,
+            base_url=self.base_url,
+        )
         await filter_manager.apply_filters(self.main_page, filtros, estado)
 
         # página 1 siempre (para detectar contratos nuevos), luego start_page
@@ -752,6 +764,15 @@ async def main(
 
             scraper.current_site = sitio_cfg['nombre']
             scraper.base_url = sitio_cfg['base_url']
+            scraper.email = sitio_cfg['email']
+            scraper.password = sitio_cfg['password']
+
+            from worldclass_scraper.schemas import get_schema
+            try:
+                scraper.set_schema(get_schema(sitio_cfg['nombre']))
+            except KeyError:
+                pass
+
             print(f'=== {scraper.current_site.upper()} (URL directa) ===')
             print('[PASO 1] Login...')
             if not await scraper.login():
@@ -780,7 +801,16 @@ async def main(
         for sitio_cfg in sitios_a_procesar:
             scraper.current_site = sitio_cfg['nombre']
             scraper.base_url = sitio_cfg['base_url']
+            scraper.email = sitio_cfg['email']
+            scraper.password = sitio_cfg['password']
             scraper.concurrency_ctrl.site_name = sitio_cfg['nombre']
+
+            # configurar el schema del sitio activo
+            from worldclass_scraper.schemas import get_schema
+            try:
+                scraper.set_schema(get_schema(sitio_cfg['nombre']))
+            except KeyError:
+                pass  # sitio sin schema registrado — extractor queda sin schema
             print(f'=== {scraper.current_site.upper()} ===')
             print('[PASO 1] Login...')
             if not await scraper.login():

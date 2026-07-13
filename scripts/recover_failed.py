@@ -65,30 +65,23 @@ async def recover(
     estado: str,
     sede: str,
 ) -> None:
-    from worldclass_scraper.config import (
-        EMAIL, PASSWORD, HEADLESS, TIMING_FACTOR,
-        PAGE_NAVIGATION_TIMEOUT, PAGE_ACTION_TIMEOUT,
-        SITIOS,
-    )
+    from worldclass_scraper.config import HEADLESS, PAGE_NAVIGATION_TIMEOUT, PAGE_ACTION_TIMEOUT
+    from worldclass_scraper.schemas import get_schema
     from worldclass_scraper.modules.browser import AsyncBrowserManager
     from worldclass_scraper.modules.auth import AsyncAuthManager
     from worldclass_scraper.modules.extractors import ContractExtractor
     from worldclass_scraper.modules.exporters import ExcelExporter, ExportOrchestrator
     from worldclass_scraper.modules.logging import ScraperLogger
 
-    sitio_cfg = next((s for s in SITIOS if s['nombre'] == mode), None)
-    if not sitio_cfg:
-        print(f'[ERROR] Sitio {mode} no encontrado en config')
-        return
-
-    base_url  = sitio_cfg['base_url']
-    effective_sede  = sede or sitio_cfg['filtros'].get('sede', '')
+    schema   = get_schema(mode)
+    base_url = schema.base_url
+    effective_sede  = sede or schema.default_sede
     effective_estado = estado or 'DESCONOCIDO'
 
-    logger   = ScraperLogger(log_dir)
-    exporter = ExcelExporter(output_dir)
-    orch     = ExportOrchestrator(exporter, output_dir, logger=logger)
-    extractor = ContractExtractor(output_dir)
+    logger    = ScraperLogger(log_dir)
+    exporter  = ExcelExporter(output_dir)
+    orch      = ExportOrchestrator(exporter, output_dir, logger=logger)
+    extractor = ContractExtractor(schema, output_dir)
 
     browser = AsyncBrowserManager(
         headless=HEADLESS,
@@ -106,7 +99,9 @@ async def recover(
 
     page = await browser.new_page()
 
-    ok = await auth.ensure_authenticated(page, EMAIL, PASSWORD, base_url, output_dir=output_dir)
+    ok = await auth.ensure_authenticated(
+        page, schema.email, schema.password, base_url, output_dir=output_dir
+    )
     if not ok:
         print('[ERROR] No se pudo autenticar')
         await browser.close()
