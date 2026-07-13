@@ -101,29 +101,53 @@ class FilterManager:
         """
         urls: List[str] = []
         total_pages = await self._determine_total_pages(page)
+        pagina = 1  # default siempre
 
         # ── saltar páginas ya procesadas ──────────────────────────────────
         if start_page > 1:
             effective_start = min(start_page, total_pages or start_page)
             if total_pages and effective_start > total_pages:
-                # ya estaba completo
                 return [], total_pages
+
             print(f'  ↷ Resume: saltando páginas 1-{effective_start - 1}, empezando en página {effective_start}')
-            siguiente = page.locator('ul.pagination li a')
-            # navegar directamente haciendo click en el número de página
-            page_link = page.locator(f'ul.pagination li a:text-is("{effective_start}")')
-            if await page_link.count() > 0:
-                await page_link.first.click()
-                try:
-                    await page.wait_for_load_state('networkidle', timeout=15000)
-                except Exception:
-                    pass
-                await page.wait_for_timeout(1500)
-                # re-leer total_pages desde la página a la que llegamos
-                total_pages = await self._determine_total_pages(page) or total_pages
-            pagina = effective_start
-        else:
-            pagina = 1
+
+            # Estrategia: obtener la URL del botón "siguiente" en página 1,
+            # inferir el patrón de paginación y navegar directo a la página target.
+            # Fallback: si no podemos inferir el patrón, recorrer desde p1.
+            jumped = False
+            try:
+                # buscar cualquier enlace de paginación para inferir el patrón
+                pagination_links = await page.locator('ul.pagination li a[href]').all()
+                target_url = None
+                for link in pagination_links:
+                    href = await link.get_attribute('href')
+                    if href and ('page=' in href or 'pagina=' in href or 'p=' in href):
+                        # reemplazar el número de página en la URL
+                        import re as _re
+                        for param in ('page', 'pagina', 'p'):
+                            pattern = rf'({param}=)\d+'
+                            if _re.search(pattern, href):
+                                target_url = _re.sub(pattern, rf'\g<1>{effective_start}', href)
+                                if not target_url.startswith('http'):
+                                    target_url = f'{self.base_url}{target_url}'
+                                break
+                        if target_url:
+                            break
+
+                if target_url:
+                    await page.goto(target_url, wait_until='domcontentloaded')
+                    try:
+                        await page.wait_for_load_state('networkidle', timeout=15000)
+                    except Exception:
+                        pass
+                    await page.wait_for_timeout(1500)
+                    total_pages = await self._determine_total_pages(page) or total_pages
+                    jumped = True
+                    print(f'  ✓ Navegado a página {effective_start} via URL: {target_url}')
+            except Exception as exc:
+                print(f'  [WARN] No se pudo saltar a página {effective_start}: {exc} — recorriendo desde p1')
+
+            pagina = effective_start if jumped else 1
 
         while True:
             label = f'Página {pagina}/{total_pages}' if total_pages else f'Página {pagina}'
