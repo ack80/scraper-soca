@@ -116,19 +116,20 @@ class ContractExtractor:
     async def _extract_numero(self, page: Page) -> str:
         try:
             return await page.evaluate(r'''() => {
+                const pattern = /([A-Z]{2,6}-?\d+)/i;
                 const header = document.querySelector('.card-header strong');
                 if (header) {
-                    const m = header.textContent.match(/([A-Z]{2,6}\d+)/i);
+                    const m = header.textContent.match(pattern);
                     if (m) return m[1].toUpperCase();
                 }
                 const strongs = Array.from(document.querySelectorAll('strong'));
                 for (const s of strongs) {
                     if (s.textContent.includes('Contrato')) {
-                        const m = s.textContent.match(/([A-Z]{2,6}\d+)/i);
+                        const m = s.textContent.match(pattern);
                         if (m) return m[1].toUpperCase();
                     }
                 }
-                const m2 = document.title.match(/([A-Z]{2,6}\d+)/i);
+                const m2 = document.title.match(pattern);
                 if (m2) return m2[1].toUpperCase();
                 return '';
             }''')
