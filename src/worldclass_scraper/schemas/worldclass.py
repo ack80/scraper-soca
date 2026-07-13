@@ -84,43 +84,42 @@ class WorldclassSchema(BaseContractSchema):
     @property
     def fields(self) -> list[FieldSpec]:
         return [
-            # ── identificadores obligatorios ──────────────────────────────
-            FieldSpec('Numero_Contrato',          required=True,  extract_type=ExtractType.COMPUTED),
-            FieldSpec('Fecha_Creacion',            required=True,  extract_type=ExtractType.FECHA_CREACION),
-            FieldSpec('Sede',                      required=True,  extract_type=ExtractType.COMPUTED),   # inyectado por el extractor
-            FieldSpec('Estado_Contrato',           required=True,  extract_type=ExtractType.COMPUTED),   # inyectado por el extractor
+            FieldSpec('Numero_Contrato',          required=True,  fetch=True,  extract_type=ExtractType.COMPUTED),
+            FieldSpec('Fecha_Creacion',            required=True,  fetch=True,  extract_type=ExtractType.FECHA_CREACION),
+            FieldSpec('Sede',                      required=True,  fetch=False, extract_type=ExtractType.COMPUTED),
+            FieldSpec('Estado_Contrato',           required=True,  fetch=False, extract_type=ExtractType.COMPUTED),
 
             # ── titular obligatorio ───────────────────────────────────────
-            FieldSpec('Nombre_Titular',            required=True,  extract_type=ExtractType.INPUT, placeholder='Nombre',   index=0),
-            FieldSpec('Apellido_Titular',          required=True,  extract_type=ExtractType.INPUT, placeholder='Apellido', index=0),
-            FieldSpec('Cedula_Titular',            required=True,  extract_type=ExtractType.INPUT, placeholder='Cedula',   index=0),
+            FieldSpec('Nombre_Titular',            required=True,  fetch=True,  extract_type=ExtractType.INPUT, placeholder='Nombre',   index=0),
+            FieldSpec('Apellido_Titular',          required=True,  fetch=True,  extract_type=ExtractType.INPUT, placeholder='Apellido', index=0),
+            FieldSpec('Cedula_Titular',            required=True,  fetch=True,  extract_type=ExtractType.INPUT, placeholder='Cedula',   index=0),
 
             # ── titular opcional ──────────────────────────────────────────
-            FieldSpec('Celular_Titular',           required=False, extract_type=ExtractType.INPUT, placeholder='Celular',  index=0),
-            FieldSpec('Email_Titular',             required=False, extract_type=ExtractType.INPUT, placeholder='eMail',    index=0),
+            FieldSpec('Celular_Titular',           required=False, fetch=True,  extract_type=ExtractType.INPUT, placeholder='Celular',  index=0),
+            FieldSpec('Email_Titular',             required=False, fetch=True,  extract_type=ExtractType.INPUT, placeholder='eMail',    index=0),
 
             # ── cotitular opcional ────────────────────────────────────────
-            FieldSpec('Nombre_Cotitular',          required=False, extract_type=ExtractType.INPUT, placeholder='Nombre',   index=1),
-            FieldSpec('Apellido_Cotitular',        required=False, extract_type=ExtractType.INPUT, placeholder='Apellido', index=1),
-            FieldSpec('Cedula_Cotitular',          required=False, extract_type=ExtractType.INPUT, placeholder='Cedula',   index=1),
-            FieldSpec('Celular_Cotitular',         required=False, extract_type=ExtractType.INPUT, placeholder='Celular',  index=1),
-            FieldSpec('Email_Cotitular',           required=False, extract_type=ExtractType.INPUT, placeholder='eMail',    index=1),
+            FieldSpec('Nombre_Cotitular',          required=False, fetch=True,  extract_type=ExtractType.INPUT, placeholder='Nombre',   index=1),
+            FieldSpec('Apellido_Cotitular',        required=False, fetch=True,  extract_type=ExtractType.INPUT, placeholder='Apellido', index=1),
+            FieldSpec('Cedula_Cotitular',          required=False, fetch=True,  extract_type=ExtractType.INPUT, placeholder='Cedula',   index=1),
+            FieldSpec('Celular_Cotitular',         required=False, fetch=True,  extract_type=ExtractType.INPUT, placeholder='Celular',  index=1),
+            FieldSpec('Email_Cotitular',           required=False, fetch=True,  extract_type=ExtractType.INPUT, placeholder='eMail',    index=1),
 
             # ── valores económicos opcionales ─────────────────────────────
-            FieldSpec('Valor_Contrato',            required=False, extract_type=ExtractType.TEXT_REGEX,
+            FieldSpec('Valor_Contrato',            required=False, fetch=True,  extract_type=ExtractType.TEXT_REGEX,
                       pattern=r'Valor\s*(?:del\s*contrato)?[:\s]+\$?\s*([0-9,\.]+)'),
-            FieldSpec('Cuota_Inicial',             required=False, extract_type=ExtractType.COMPUTED),
-            FieldSpec('Pago_Inicial',              required=False, extract_type=ExtractType.TEXT_REGEX,
+            FieldSpec('Cuota_Inicial',             required=False, fetch=True,  extract_type=ExtractType.COMPUTED),
+            FieldSpec('Pago_Inicial',              required=False, fetch=True,  extract_type=ExtractType.TEXT_REGEX,
                       pattern=r'Total:\s*\$?\s*([0-9,\.]+)'),
 
             # ── saldos opcionales ─────────────────────────────────────────
-            FieldSpec('Cuotas_Saldo_Inicial',      required=False, extract_type=ExtractType.SALDO, saldo_label='Saldo Inicial',   saldo_part='cuotas'),
-            FieldSpec('Fecha_Primer_Pago_Inicial', required=False, extract_type=ExtractType.SALDO, saldo_label='Saldo Inicial',   saldo_part='fecha'),
-            FieldSpec('Cuotas_Saldo_Restante',     required=False, extract_type=ExtractType.SALDO, saldo_label='Saldo Restante',  saldo_part='cuotas'),
-            FieldSpec('Fecha_Primer_Pago_Restante',required=False, extract_type=ExtractType.SALDO, saldo_label='Saldo Restante',  saldo_part='fecha'),
+            FieldSpec('Cuotas_Saldo_Inicial',      required=False, fetch=True,  extract_type=ExtractType.SALDO, saldo_label='Saldo Inicial',   saldo_part='cuotas'),
+            FieldSpec('Fecha_Primer_Pago_Inicial', required=False, fetch=True,  extract_type=ExtractType.SALDO, saldo_label='Saldo Inicial',   saldo_part='fecha'),
+            FieldSpec('Cuotas_Saldo_Restante',     required=False, fetch=True,  extract_type=ExtractType.SALDO, saldo_label='Saldo Restante',  saldo_part='cuotas'),
+            FieldSpec('Fecha_Primer_Pago_Restante',required=False, fetch=True,  extract_type=ExtractType.SALDO, saldo_label='Saldo Restante',  saldo_part='fecha'),
 
-            # ── comentarios opcionales ────────────────────────────────────
-            FieldSpec('Comentario',                required=False, extract_type=ExtractType.COMMENT),
+            # expected=True: casi siempre poblado — vacío sugiere error de extracción
+            FieldSpec('Comentario', required=False, fetch=True, expected=True, extract_type=ExtractType.COMMENT),
         ]
 
     # ── normalización ────────────────────────────────────────────────────────

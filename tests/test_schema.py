@@ -76,6 +76,23 @@ def test_optional_fields_not_in_required(wc):
     for f in ['Comentario', 'Email_Titular', 'Nombre_Cotitular', 'Valor_Contrato']:
         assert f not in required
 
+def test_fetchable_fields_excludes_injected(wc):
+    """Sede y Estado_Contrato son inyectados por el scraper — no deben ser fetchable."""
+    fetchable = wc.fetchable_fields()
+    assert 'Sede' not in fetchable
+    assert 'Estado_Contrato' not in fetchable
+
+def test_fetchable_fields_includes_comentario(wc):
+    """Comentario debe ser fetchable aunque sea opcional."""
+    assert 'Comentario' in wc.fetchable_fields()
+
+def test_fetchable_fields_includes_required_html_fields(wc):
+    """Campos obligatorios extraídos del HTML deben ser fetchable."""
+    fetchable = wc.fetchable_fields()
+    assert 'Nombre_Titular' in fetchable
+    assert 'Cedula_Titular' in fetchable
+    assert 'Numero_Contrato' in fetchable
+
 def test_is_valid_true_when_all_required_present(wc):
     data = {f: 'valor' for f in wc.required_fields()}
     assert wc.is_valid(data) is True

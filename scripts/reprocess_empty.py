@@ -92,8 +92,9 @@ async def reprocess(
     password = schema.password
     session  = os.path.join(output_dir, 'auth_session.json')
 
-    # campos obligatorios del schema — única fuente de verdad
-    check_fields = schema.required_fields()
+    # required + expected: campos que deben estar populated
+    # excluye opcionales legítimamente vacíos (Email_Cotitular, etc.)
+    check_fields = list(dict.fromkeys(schema.required_fields() + schema.expected_fields()))
     print(f'Campos a verificar: {check_fields}')
 
     # ── encontrar todos los CSVs con filas vacías ─────────────────────────

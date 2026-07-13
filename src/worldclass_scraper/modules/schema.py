@@ -38,6 +38,12 @@ class FieldSpec:
     Atributos:
         name:         Nombre de la columna en el CSV/Excel de salida.
         required:     Si True, su ausencia invalida el contrato completo.
+        fetch:        Si True, el scraper siempre intenta extraerlo. Si False,
+                      el valor lo inyecta el scraper externamente (Sede, Estado_Contrato).
+        expected:     Si True, el campo debería estar poblado en la mayoría de contratos.
+                      Un campo expected vacío activa el re-procesamiento aunque no sea required.
+                      Ejemplo: Comentario — no invalida el contrato, pero si está vacío
+                      probablemente hubo un error de extracción.
         extract_type: Cómo extraerlo (ver ExtractType).
         placeholder:  Placeholder del input HTML (extract_type='input').
         index:        Posición cuando hay múltiples inputs con el mismo placeholder.
@@ -48,13 +54,15 @@ class FieldSpec:
     """
     name:         str
     required:     bool  = False
+    fetch:        bool  = True
+    expected:     bool  = False  # True = casi siempre poblado, vacío sugiere error de extracción
     extract_type: str   = ExtractType.INPUT
     placeholder:  str   = ''
     index:        int   = 0
     pattern:      str   = ''
     js:           str   = ''
     saldo_label:  str   = ''
-    saldo_part:   str   = ''  # 'cuotas' | 'fecha'
+    saldo_part:   str   = ''
 
 
 # ── Schema base ───────────────────────────────────────────────────────────────
@@ -146,6 +154,18 @@ class BaseContractSchema(ABC):
     def optional_fields(self) -> list[str]:
         """Retorna los nombres de los campos opcionales."""
         return [f.name for f in self.fields if not f.required]
+
+    def fetchable_fields(self) -> list[str]:
+        """Retorna los campos que el scraper debe intentar extraer del HTML."""
+        return [f.name for f in self.fields if f.fetch]
+
+    def expected_fields(self) -> list[str]:
+        """Retorna campos que deberían estar poblados en la mayoría de contratos.
+
+        Un campo expected vacío en el CSV indica probable error de extracción
+        y activa el re-procesamiento, aunque no sea required.
+        """
+        return [f.name for f in self.fields if f.expected]
 
     def is_valid(self, data: dict[str, Any]) -> bool:
         """Retorna True si todos los campos required tienen valor."""
