@@ -30,6 +30,11 @@ def build_parser():
     parser.add_argument('--check-server', action='store_true', default=False, help='Verificar si el servidor está online antes de empezar')
     parser.add_argument('--limit', type=int, default=0, metavar='N', help='Máximo de contratos por estado. 0 = todos')
     parser.add_argument('--resume', action='store_true', default=False, help='Reanudar desde índices de progreso existentes')
+    parser.add_argument('--fecha-inicio', default='', metavar='YYYY-MM-DD', help='Fecha inicial del filtro. Sin valor usa la del schema (.env)')
+    parser.add_argument('--fecha-fin',    default='', metavar='YYYY-MM-DD', help='Fecha final del filtro. Sin valor usa la del schema (.env)')
+    parser.add_argument('--update-file',  default='', metavar='ARCHIVO.csv', help='Refresca filas existentes en el CSV indicado. Conserva valores anteriores si la extracción devuelve vacío.')
+    parser.add_argument('--add-file',     default='', metavar='ARCHIVO.csv', help='Añade contratos nuevos al CSV indicado. Ignora duplicados por Numero_Contrato.')
+    parser.add_argument('--delete-file',  default='', metavar='ARCHIVO.csv', help='Elimina del CSV indicado las filas dentro del rango --fecha-inicio/--fecha-fin. Requiere ambas fechas.')
     return parser
 
 
@@ -59,6 +64,11 @@ def main():
             check_server=args.check_server,
             limit=args.limit,
             resume=args.resume,
+            fecha_inicio=args.fecha_inicio,
+            fecha_fin=args.fecha_fin,
+            update_file=args.update_file,
+            add_file=args.add_file,
+            delete_file=args.delete_file,
         )
     )
 

@@ -305,3 +305,193 @@ class ExportOrchestrator:
         }
         with open(path, 'w', encoding='utf-8') as fh:
             json.dump(data, fh, ensure_ascii=False, indent=2)
+
+
+# ── Gestión de operaciones sobre CSVs existentes ─────────────────────────────
+
+class CsvFileManager:
+    """Aplica operaciones sobre un archivo CSV existente.
+
+    Operaciones:
+      update — refresca filas que YA existen con datos nuevos.
+               Si la extracción devuelve vacío para un campo, conserva el valor anterior.
+               No añade ni elimina filas.
+
+      add    — añade filas que NO existen. Los duplicados por Numero_Contrato se ignoran.
+               Si el nuevo rango solapa con el existente, los solapados se ignoran.
+
+      delete — elimina filas cuya Fecha_Creacion está dentro del rango dado.
+               Requiere fecha_inicio y fecha_fin explícitos.
+               Si el resultado es vacío, elimina el archivo.
+
+    Todas las operaciones actualizan el _index.json asociado al terminar.
+    """
+
+    KEY_FIELD = 'Numero_Contrato'
+
+    def __init__(self, orchestrator: 'ExportOrchestrator') -> None:
+        self._orch = orchestrator
+
+    # ── update ────────────────────────────────────────────────────────────────
+
+    def update(
+        self,
+        csv_path: str,
+        new_rows: list[dict],
+    ) -> tuple[int, int]:
+        """Actualiza filas existentes con datos frescos.
+
+        Reglas:
+          - Solo actualiza filas cuyo Numero_Contrato ya está en el archivo.
+          - Si un campo nuevo está vacío y el anterior tenía valor → conserva el anterior.
+          - No añade filas nuevas, no elimina filas.
+
+        Retorna (filas_actualizadas, filas_sin_cambio).
+        """
+        import csv as _csv
+
+        if not os.path.exists(csv_path):
+            raise FileNotFoundError(f'Archivo no encontrado: {csv_path}')
+
+        with open(csv_path, encoding='utf-8-sig', newline='') as fh:
+            reader = _csv.DictReader(fh)
+            fieldnames = reader.fieldnames or []
+            existing = {row[self.KEY_FIELD]: row for row in reader if row.get(self.KEY_FIELD)}
+
+        new_by_key = {r[self.KEY_FIELD]: r for r in new_rows if r.get(self.KEY_FIELD)}
+
+        updated = 0
+        unchanged = 0
+
+        for key, old_row in existing.items():
+            if key in new_by_key:
+                new_row = new_by_key[key]
+                merged = {
+                    field: new_row.get(field) or old_row.get(field, '')
+                    for field in fieldnames
+                }
+                existing[key] = merged
+                updated += 1
+            else:
+                unchanged += 1
+
+        self._write_csv(csv_path, fieldnames, list(existing.values()))
+        return updated, unchanged
+
+    # ── add ───────────────────────────────────────────────────────────────────
+
+    def add(
+        self,
+        csv_path: str,
+        new_rows: list[dict],
+    ) -> tuple[int, int]:
+        """Añade filas que no existen en el archivo.
+
+        Reglas:
+          - Si Numero_Contrato ya existe → ignorar (no actualizar, no duplicar).
+          - Solo añade filas genuinamente nuevas.
+
+        Retorna (filas_añadidas, filas_ignoradas_por_duplicado).
+        """
+        import csv as _csv
+
+        if not os.path.exists(csv_path):
+            raise FileNotFoundError(f'Archivo no encontrado: {csv_path}')
+
+        with open(csv_path, encoding='utf-8-sig', newline='') as fh:
+            reader = _csv.DictReader(fh)
+            fieldnames = list(reader.fieldnames or [])
+            existing_rows = list(reader)
+
+        existing_keys = {r.get(self.KEY_FIELD, '') for r in existing_rows}
+
+        added = 0
+        ignored = 0
+        for row in new_rows:
+            key = row.get(self.KEY_FIELD, '')
+            if key and key not in existing_keys:
+                # añadir columnas nuevas si el nuevo row las tiene
+                for col in row:
+                    if col not in fieldnames:
+                        fieldnames.append(col)
+                existing_rows.append(row)
+                existing_keys.add(key)
+                added += 1
+            else:
+                ignored += 1
+
+        self._write_csv(csv_path, fieldnames, existing_rows)
+        return added, ignored
+
+    # ── delete ────────────────────────────────────────────────────────────────
+
+    def delete(
+        self,
+        csv_path: str,
+        fecha_inicio: str,
+        fecha_fin: str,
+    ) -> tuple[int, int]:
+        """Elimina filas cuya Fecha_Creacion cae dentro del rango dado.
+
+        Reglas:
+          - fecha_inicio y fecha_fin son obligatorios.
+          - Si el resultado es vacío → elimina el archivo.
+          - La comparación es sobre Fecha_Creacion en formato DD/MM/YY o DD/MM/YYYY.
+
+        Retorna (filas_eliminadas, filas_conservadas).
+        Lanza ValueError si las fechas no se proporcionan.
+        """
+        import csv as _csv
+        from datetime import datetime
+
+        if not fecha_inicio or not fecha_fin:
+            raise ValueError('--delete-file requiere --fecha-inicio y --fecha-fin explícitos.')
+
+        if not os.path.exists(csv_path):
+            raise FileNotFoundError(f'Archivo no encontrado: {csv_path}')
+
+        try:
+            dt_inicio = datetime.strptime(fecha_inicio, '%Y-%m-%d')
+            dt_fin    = datetime.strptime(fecha_fin,    '%Y-%m-%d')
+        except ValueError:
+            raise ValueError(f'Formato de fecha inválido. Usar YYYY-MM-DD. Got: {fecha_inicio}, {fecha_fin}')
+
+        with open(csv_path, encoding='utf-8-sig', newline='') as fh:
+            reader = _csv.DictReader(fh)
+            fieldnames = reader.fieldnames or []
+            rows = list(reader)
+
+        kept = []
+        deleted = 0
+
+        for row in rows:
+            raw = row.get('Fecha_Creacion', '').strip()
+            in_range = False
+            for fmt in ('%d/%m/%y', '%d/%m/%Y', '%Y-%m-%d'):
+                try:
+                    dt = datetime.strptime(raw, fmt)
+                    in_range = dt_inicio <= dt <= dt_fin
+                    break
+                except ValueError:
+                    continue
+            if in_range:
+                deleted += 1
+            else:
+                kept.append(row)
+
+        if not kept:
+            os.remove(csv_path)
+        else:
+            self._write_csv(csv_path, fieldnames, kept)
+
+        return deleted, len(kept)
+
+    # ── privado ───────────────────────────────────────────────────────────────
+
+    @staticmethod
+    def _write_csv(path: str, fieldnames: list[str], rows: list[dict]) -> None:
+        import csv as _csv
+        with open(path, 'w', encoding='utf-8-sig', newline='') as fh:
+            writer = _csv.DictWriter(fh, fieldnames=fieldnames, extrasaction='ignore')
+            writer.writeheader()
+            writer.writerows(rows)

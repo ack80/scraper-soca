@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import os
+from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from worldclass_scraper.config import (
@@ -690,6 +691,69 @@ class AsyncWorldClassScraper:
             print(f'[WARN] Servidor no responde: {target} ({exc})')
             return False
 
+# ── sincronización del índice tras operación sobre archivo ────────────────────
+
+def _sync_index_after_file_op(
+    csv_path: str,
+    output_dir: str,
+    mode: str,
+    mgr: 'CsvFileManager',  # noqa: F821
+) -> None:
+    """Lee el CSV resultante y actualiza el _index.json correspondiente.
+
+    Extrae sede_slug y estado_slug del path del archivo para localizar el índice.
+    Si el archivo fue eliminado (delete vacío), elimina también el índice.
+    """
+    import csv as _csv
+    from worldclass_scraper.modules.utils import slugify
+    from pathlib import Path as _Path
+
+    # si el archivo fue eliminado → limpiar el índice
+    if not os.path.exists(csv_path):
+        p = _Path(csv_path)
+        index_path = p.parent / f'{p.stem}_index.json'
+        # buscar índice por sede/estado en el directorio reports
+        for idx_file in p.parent.glob('*_index.json'):
+            try:
+                os.remove(idx_file)
+            except Exception:
+                pass
+        return
+
+    # leer el CSV actualizado para reconstruir el índice
+    try:
+        with open(csv_path, encoding='utf-8-sig', newline='') as fh:
+            rows = list(_csv.DictReader(fh))
+    except Exception:
+        return
+
+    if not rows:
+        return
+
+    sede_name  = rows[0].get('Sede', '')
+    estado_name = rows[0].get('Estado_Contrato', '')
+    if not sede_name or not estado_name:
+        return
+
+    sede_slug   = slugify(sede_name)
+    estado_slug = slugify(estado_name)
+    contratos   = [r.get('Numero_Contrato', '').strip() for r in rows if r.get('Numero_Contrato', '').strip()]
+
+    # leer índice existente para preservar ultima_pagina / total_paginas
+    from worldclass_scraper.modules.exporters import ExcelExporter, ExportOrchestrator
+    orch = ExportOrchestrator(ExcelExporter(output_dir), output_dir)
+    idx  = orch.read_index(sede_slug, estado_slug, mode)
+
+    orch.write_index(
+        sede_slug=sede_slug,
+        estado_slug=estado_slug,
+        mode=mode,
+        ultima_pagina=idx.get('ultima_pagina', 0),
+        total_paginas=idx.get('total_paginas', 0),
+        contratos=contratos,
+    )
+
+
 # ── función main (punto de entrada programático) ──────────────────────────────
 
 async def main(
@@ -706,6 +770,11 @@ async def main(
     check_server: bool = False,
     limit: int = 0,
     resume: bool = False,
+    fecha_inicio: str = '',
+    fecha_fin: str = '',
+    update_file: str = '',
+    add_file: str = '',
+    delete_file: str = '',
 ) -> None:
     print('WORLD CLASS SCRAPER - Extracción de Contratos')
 
@@ -722,6 +791,8 @@ async def main(
         f' | export_csv={export_csv} | export_xlsx={export_xlsx}'
         f' | limit={limit if limit else "todos"}'
         f' | resume={resume}'
+        f' | fecha_inicio={fecha_inicio or "default"}'
+        f' | fecha_fin={fecha_fin or "default"}'
     )
 
     scraper = AsyncWorldClassScraper(
@@ -820,6 +891,10 @@ async def main(
             site_filters = sitio_cfg['filtros'].copy()
             if sede:
                 site_filters['sede'] = sede
+            if fecha_inicio:
+                site_filters['fecha_inicial'] = fecha_inicio
+            if fecha_fin:
+                site_filters['fecha_final'] = fecha_fin
 
             estados_a_procesar = [estado] if estado else site_filters.get('estados', sitio_cfg.get('estados', []))
 
@@ -849,6 +924,53 @@ async def main(
             )
             if saved:
                 summary_logger.summary(f"combined_exports={' '.join(saved)} | registros={len(datos_globales)}")
+
+        # ── operaciones sobre archivo existente (post-extracción) ─────────────
+        if update_file or add_file or delete_file:
+            from worldclass_scraper.modules.exporters import CsvFileManager
+            mgr = CsvFileManager(scraper.export_orchestrator)
+            target = update_file or add_file or delete_file
+            op     = 'update' if update_file else ('add' if add_file else 'delete')
+
+            if not os.path.isabs(target):
+                # buscar el archivo en el output_dir si no es ruta absoluta
+                found = next(
+                    (str(p) for p in Path(output_dir).rglob(target)), None
+                )
+                if not found:
+                    print(f'[ERROR] Archivo no encontrado: {target}')
+                else:
+                    target = found
+
+            if os.path.exists(target):
+                try:
+                    if op == 'update':
+                        updated, unchanged = mgr.update(target, datos_globales)
+                        print(f'✓ update-file: {updated} filas actualizadas, {unchanged} sin cambio → {target}')
+                        summary_logger.summary(f'update_file | updated={updated} | unchanged={unchanged} | file={target}')
+                    elif op == 'add':
+                        added, ignored = mgr.add(target, datos_globales)
+                        print(f'✓ add-file: {added} filas añadidas, {ignored} duplicados ignorados → {target}')
+                        summary_logger.summary(f'add_file | added={added} | ignored={ignored} | file={target}')
+                    elif op == 'delete':
+                        if not fecha_inicio or not fecha_fin:
+                            print('[ERROR] --delete-file requiere --fecha-inicio y --fecha-fin')
+                        else:
+                            deleted, kept = mgr.delete(target, fecha_inicio, fecha_fin)
+                            if kept == 0:
+                                print(f'✓ delete-file: {deleted} filas eliminadas, archivo vacío → eliminado')
+                            else:
+                                print(f'✓ delete-file: {deleted} filas eliminadas, {kept} conservadas → {target}')
+                            summary_logger.summary(f'delete_file | deleted={deleted} | kept={kept} | file={target}')
+
+                    # sincronizar _index.json
+                    _sync_index_after_file_op(target, output_dir, mode, mgr)
+
+                except Exception as exc:
+                    print(f'[ERROR] {op}-file falló: {exc}')
+                    summary_logger.summary(f'{op}_file_error={exc} | file={target}')
+            elif op != 'delete':
+                print(f'[ERROR] Archivo destino no existe: {target}')
 
     finally:
         await scraper.stop()
