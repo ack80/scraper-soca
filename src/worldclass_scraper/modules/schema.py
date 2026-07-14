@@ -145,6 +145,18 @@ class BaseContractSchema(ABC):
         """Nombre de archivo Excel. Puede sobreescribirse."""
         return f'contratos_{self.name}_{{SEDE}}_{{ESTADO}}.xlsx'
 
+    @property
+    def output_subdir(self) -> str:
+        """Subcarpeta dentro de output/ donde se guardan los archivos de este sitio.
+
+        Define la ruta relativa completa desde output/:
+          - 'agencias/worldclass' → output/agencias/worldclass/
+          - 'ecommerce/tienda-x'  → output/ecommerce/tienda-x/
+
+        El scraper añade sede-slug/ al final. Sin /reports/ — ese nivel se eliminó.
+        """
+        return self.name  # default: output/<name>/ — sobreescribir en cada schema
+
     # ── campos required ──────────────────────────────────────────────────────
 
     def required_fields(self) -> list[str]:

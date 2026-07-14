@@ -107,6 +107,10 @@ class DiscoverySchema(BaseContractSchema):
             FieldSpec('Comentario', required=False, fetch=True, expected=True, extract_type=ExtractType.COMMENT),
         ]
 
+    @property
+    def output_subdir(self) -> str:
+        return 'agencias/discovery'
+
     # ── normalización ────────────────────────────────────────────────────────
 
     def normalize_estado(self, estado: str) -> str:

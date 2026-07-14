@@ -148,9 +148,9 @@ class TestExportOrchestratorSiteReports:
         asyncio.run(orch.export_site_reports(
             sitio=SITIO, rows=ROWS, mode='worldclass', export_csv=True, export_xlsx=False
         ))
-        # debe crear <output>/worldclass/<sede-slug>/reports/
-        wcg_dir = tmp_path / 'worldclass' / 'wcg-guayaquil' / 'reports'
-        wc_dir  = tmp_path / 'worldclass' / 'wc-santo-domingo' / 'reports'
+        # nueva estructura: output_subdir/sede-slug/ (sin /reports/)
+        wcg_dir = tmp_path / 'agencias' / 'worldclass' / 'wcg-guayaquil'
+        wc_dir  = tmp_path / 'agencias' / 'worldclass' / 'wc-santo-domingo'
         assert wcg_dir.exists()
         assert wc_dir.exists()
 
@@ -160,8 +160,7 @@ class TestExportOrchestratorSiteReports:
         asyncio.run(orch.export_site_reports(
             sitio=SITIO, rows=ROWS, mode='worldclass', export_csv=True, export_xlsx=False
         ))
-        # grupos: (WCG, CASH), (WCG, PROCE), (WC, CASH) → 3 csvs
-        all_csvs = list((tmp_path / 'worldclass').rglob('*.csv'))
+        all_csvs = list((tmp_path / 'agencias' / 'worldclass').rglob('*.csv'))
         assert len(all_csvs) == 3
 
     def test_no_files_when_rows_empty(self, tmp_path):
@@ -180,7 +179,8 @@ class TestExportOrchestratorSiteReports:
             sitio=SITIO, rows=rows_no_sede, mode='worldclass',
             sede_override='WCG - GUAYAQUIL', export_csv=True
         ))
-        wcg_dir = tmp_path / 'worldclass' / 'wcg-guayaquil' / 'reports'
+        # sin /reports/ en la nueva estructura
+        wcg_dir = tmp_path / 'agencias' / 'worldclass' / 'wcg-guayaquil'
         assert wcg_dir.exists()
 
     def test_xlsx_created_when_requested(self, tmp_path):
@@ -190,7 +190,7 @@ class TestExportOrchestratorSiteReports:
             sitio=SITIO, rows=ROWS[:1], mode='worldclass',
             export_csv=False, export_xlsx=True
         ))
-        xlsxs = list((tmp_path / 'worldclass').rglob('*.xlsx'))
+        xlsxs = list((tmp_path / 'agencias' / 'worldclass').rglob('*.xlsx'))
         assert len(xlsxs) == 1
 
 
@@ -311,8 +311,8 @@ class TestExportOrchestratorIndex:
         path = orch._index_path('wcg-guayaquil', 'cash', 'worldclass')
         assert 'worldclass' in path
         assert 'wcg-guayaquil' in path
-        assert 'reports' in path
         assert path.endswith('_index.json')
+        # /reports/ ya no existe en la nueva estructura
 
     def test_write_index_empty_contratos_list(self, tmp_path):
         orch = self._make_orch(tmp_path)

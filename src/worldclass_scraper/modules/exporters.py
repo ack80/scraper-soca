@@ -183,8 +183,13 @@ class ExportOrchestrator:
         for (sede_name, estado_name), group_rows in groups.items():
             sede_slug = slugify(sede_name)
             estado_slug = slugify(estado_name)
-            reports_dir = os.path.join(self.output_dir, mode, sede_slug, 'reports')
-            os.makedirs(reports_dir, exist_ok=True)
+
+            # usar output_subdir del schema si está disponible
+            from worldclass_scraper.schemas import REGISTRY
+            schema = REGISTRY.get(sitio.get('nombre', mode))
+            subdir = schema.output_subdir if schema else (sitio.get('nombre', mode))
+            sede_dir = os.path.join(self.output_dir, subdir, sede_slug)
+            os.makedirs(sede_dir, exist_ok=True)
 
             base = template.replace('{SEDE}', sede_slug)
             base = base.replace('{ESTADO}', estado_slug) if '{ESTADO}' in base else (
@@ -194,14 +199,16 @@ class ExportOrchestrator:
             saved: List[str] = []
 
             if export_csv:
-                path = os.path.join(reports_dir, f'{stem}_{date_suffix}.csv')
+                path = os.path.join(sede_dir, f'{stem}_{date_suffix}.csv')
                 await asyncio.to_thread(self.exporter.export_csv, group_rows, path)
                 saved.append(f'csv_saved={path}')
+                print(f'  💾 CSV guardado: {path}  ({len(group_rows)} registros)')
 
             if export_xlsx:
-                path = os.path.join(reports_dir, f'{stem}_{date_suffix}.xlsx')
+                path = os.path.join(sede_dir, f'{stem}_{date_suffix}.xlsx')
                 await asyncio.to_thread(self.exporter.export, group_rows, path, sheet_names, 'Estado_Contrato')
                 saved.append(f'xlsx_saved={path}')
+                print(f'  💾 XLSX guardado: {path}  ({len(group_rows)} registros)')
 
             self._log(
                 f"report_saved={' '.join(saved)} | sitio={sitio.get('nombre')}"
@@ -218,26 +225,29 @@ class ExportOrchestrator:
         export_csv: bool = True,
         export_xlsx: bool = False,
     ) -> List[str]:
-        """Escribe el archivo combinado de todos los sitios bajo output/<mode>/reports/."""
+        """Escribe el archivo combinado bajo output/<output_subdir>/"""
         if not rows:
             return []
 
-        reports_dir = os.path.join(self.output_dir, mode, 'reports')
-        os.makedirs(reports_dir, exist_ok=True)
+        from worldclass_scraper.schemas import REGISTRY
+        schema = REGISTRY.get(mode)
+        subdir = schema.output_subdir if schema else mode
+        combined_dir = os.path.join(self.output_dir, subdir)
+        os.makedirs(combined_dir, exist_ok=True)
         saved: List[str] = []
 
         if export_csv:
             csv_name = filename.replace('.xlsx', '.csv')
-            path = os.path.join(reports_dir, csv_name)
+            path = os.path.join(combined_dir, csv_name)
             await asyncio.to_thread(self.exporter.export_csv, rows, path)
             saved.append(path)
-            print(f'✓ CSV combinado guardado: {path}')
+            print(f'  💾 CSV combinado guardado: {path}  ({len(rows)} registros)')
 
         if export_xlsx:
-            path = os.path.join(reports_dir, filename)
+            path = os.path.join(combined_dir, filename)
             await asyncio.to_thread(self.exporter.export, rows, path)
             saved.append(path)
-            print(f'✓ Excel combinado guardado: {path}')
+            print(f'  💾 XLSX combinado guardado: {path}  ({len(rows)} registros)')
 
         return saved
 
@@ -250,9 +260,12 @@ class ExportOrchestrator:
     # ── índice de progreso por sede/estado (resume) ───────────────────────────
 
     def _index_path(self, sede_slug: str, estado_slug: str, mode: str) -> str:
-        """Ruta canónica del índice JSON para una combinación sede/estado/mode."""
-        reports_dir = os.path.join(self.output_dir, mode, sede_slug, 'reports')
-        return os.path.join(reports_dir, f'{sede_slug}_{estado_slug}_index.json')
+        """Ruta canónica del índice JSON. Usa output_subdir del schema si está disponible."""
+        from worldclass_scraper.schemas import REGISTRY
+        schema = REGISTRY.get(mode)
+        subdir = schema.output_subdir if schema else mode
+        base = os.path.join(self.output_dir, subdir, sede_slug)
+        return os.path.join(base, f'{sede_slug}_{estado_slug}_index.json')
 
     def read_index(self, sede_slug: str, estado_slug: str, mode: str) -> dict:
         """Lee el índice de progreso. Retorna dict vacío si no existe o está corrupto.
