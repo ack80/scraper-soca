@@ -1,0 +1,39 @@
+name: validate
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  structure:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install uv
+        uses: astral-sh/setup-uv@v4
+
+      - name: Set up Python
+        run: uv python install
+
+      - name: Install dependencies
+        run: uv sync --dev
+
+      - name: Ruff lint
+        run: uv run ruff check src/webscraper/
+
+      - name: Ruff format
+        run: uv run ruff format --check src/webscraper/
+
+      - name: MyPy type check
+        run: uv run mypy src/webscraper/
+
+      - name: Pytest
+        run: uv run pytest src/webscraper/ -q
+
+      - name: Validate SDLC phases
+        run: bash _config/harness/validate-phase.sh
+
+      - name: Check references
+        run: bash _config/harness/check-references.sh
