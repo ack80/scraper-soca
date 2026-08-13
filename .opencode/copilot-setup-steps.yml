@@ -1,0 +1,38 @@
+# Pasos recomendados para preparar el entorno de Copilot/agents en este repo
+# Usado por agentes para configurar dependencias y verificar el repo antes de ejecutar tareas automáticas.
+# Ajusta comandos si el proyecto cambia.
+
+setup:
+  python:
+    version: "3.14"
+    venv_path: ".venv"
+    create_venv: true
+    install_requirements: "uv run pip install -r requirements.txt || uv run pip install -r requirements-dev.txt"
+  system_packages:
+    - pdfunite
+    - pdftk
+
+preinstall:
+  - name: Install dev tools
+    run: |
+      uv run pip install -r requirements-dev.txt || true
+      uv run pip install ruff black mypy pytest || true
+
+checks:
+  - name: Lint
+    run: uv run ruff check src/ tests/ --select ALL
+  - name: Format check
+    run: uv run python -m black --check --line-length 100 src/ tests/
+  - name: Typecheck
+    run: uv run mypy src/
+  - name: Tests
+    run: uv run pytest -q
+
+hooks:
+  on_pull_request:
+    - run: uv run ruff check src/ tests/
+    - run: uv run pytest tests/webscraper/ -q
+
+notes:
+  - "No incluir credenciales en el repo. Usar .env y perfiles en ~/.webscraper-profiles/."
+  - "Los agentes deberían documentar los comandos que ejecutan en la descripción del PR."

@@ -1,0 +1,26 @@
+# Example agent manifest: Scraper Engineer (general-purpose/task)
+name: scraper-engineer
+agent_type: general-purpose
+description: |
+  Automated agent to implement, test and lint scrapers. Runs in a controlled environment
+  using the project's uv commands. Never inject secrets; fail early if creds are missing.
+preconditions:
+  - file: src/webscraper/scrapers/
+  - file: .opencode/copilot-setup-steps.yml
+steps:
+  - name: Prepare environment
+    run: |
+      uv run python -m venv .venv || true
+      source .venv/bin/activate && uv run pip install -r requirements-dev.txt || true
+  - name: Run lint and tests
+    run: |
+      uv run ruff check src/ tests/
+      uv run pytest tests/webscraper/ -q
+  - name: Make change (example)
+    instruction: "Apply the requested code change, add/modify tests, and ensure all checks pass."
+  - name: Create PR
+    run: gh pr create --fill --title "Agent: change from scraper-engineer" || true
+
+constraints:
+  - "Do not run scrapers against production SRI without explicit approval from the repo owner."
+  - "If a reCAPTCHA or interactive auth is required, stop and ask for human input."
