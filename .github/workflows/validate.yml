@@ -33,7 +33,7 @@ jobs:
         run: uv run pytest src/webscraper/ -q
 
       - name: Validate SDLC phases
-        run: bash _config/harness/validate-phase.sh
+        run: bash scripts/validate/validate-phase.sh
 
       - name: Check references
-        run: bash _config/harness/check-references.sh
+        run: bash scripts/validate/check-references.sh

@@ -1,0 +1,23 @@
+---
+description: Reglas transversales del workspace — memoria, validación y skills
+alwaysApply: true
+---
+
+# Workspace — Cursor
+
+Reglas del proyecto: `AGENTS.md` (raíz).
+
+## Memoria y validación
+
+- Contexto de sesión: `_memory/context.md`
+- ADRs pendientes: `_memory/decisions-pending.md`
+- Validación SDLC: `bash scripts/validate/validate-phase.sh`
+- Referencia SDLC: `docs/sdlc/00-vision/00-indice.md`
+
+## Skills del proyecto (`.cursor/skills/`)
+
+| Skill | Cuándo usarlo |
+|-------|---------------|
+| `crear-scraper` | Scaffolding de un scraper nuevo |
+| `test-scraper` | Probar o depurar scrapers con pytest/Playwright |
+| `docs-sdlc` | Escribir specs, ADRs o docs en `docs/sdlc/` |

@@ -1,0 +1,21 @@
+{
+  // Configuración del proyecto para opencode.
+  // Referencia: https://opencode.ai/config.json
+  "$schema": "https://opencode.ai/config.json",
+
+  // Instrucciones globales: AGENTS.md (raíz) se carga automáticamente.
+
+  "default_agent": "scraper-engineer",
+
+  // Agentes definidos en archivos markdown (.opencode/agents/).
+  "mcp": {
+    "filesystem": {
+      "type": "local",
+      "command": ["npx", "-y", "@modelcontextprotocol/server-filesystem", "."]
+    },
+    "git": {
+      "type": "local",
+      "command": ["uvx", "--with", "mcp<1.0", "mcp-server-git"]
+    }
+  }
+}

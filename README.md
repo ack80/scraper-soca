@@ -1,4 +1,12 @@
-# World Class Scraper
+# web-scraper
+
+Plataforma de scraping con agents, SRI, CheapOair y ecosistema AI para desarrollo.
+
+> Este repositorio contiene:
+> - **worldclass_scraper** (legacy): extracción de contratos World Class y Discovery
+> - **webscraper** (nuevo): plataforma genérica de scraping con agents, SRI, CheapOair
+>
+> Documentación del producto en `docs/sdlc/`, contexto IA en `_memory/`. Guía para agentes en `AGENTS.md`.
 
 Automatiza la extracción de contratos desde las plataformas World Class y Discovery y los exporta a CSV o Excel. Diseñado como scraper genérico — añadir un nuevo sitio requiere solo crear un archivo de schema.
 
@@ -10,7 +18,6 @@ uv run playwright install
 cp .env.example .env   # rellena tus credenciales
 uv run python main.py
 ```
-
 ## Estructura del proyecto
 
 ```
@@ -47,7 +54,6 @@ scrapping/
 ├── tests/                               # 257 tests unitarios
 └── docs/                                # Documentación adicional
 ```
-
 ## Configuración
 
 La única fuente de verdad para parámetros de entorno es `.env`:
@@ -55,7 +61,6 @@ La única fuente de verdad para parámetros de entorno es `.env`:
 ```bash
 cp .env.example .env
 ```
-
 Credenciales (obligatorias):
 
 ```env
@@ -64,7 +69,6 @@ WORLDCLASS_PASSWORD=tu_password
 DISCOVERY_EMAIL=tu_email@ejemplo.com
 DISCOVERY_PASSWORD=tu_password
 ```
-
 Parámetros de infraestructura (opcionales):
 
 ```env
@@ -100,7 +104,6 @@ AUTO_RECOVERY=true             # recupera concurrencia cuando se estabiliza
 --output-dir    Directorio de salida (default: output/<mode>)
 --log-dir       Directorio de logs  (default: logs/<mode>)
 ```
-
 ## Sedes disponibles
 
 ### World Class
@@ -145,7 +148,6 @@ uv run python main.py --mode worldclass --contract-url https://worldclass.system
 # Navegador visible para depurar
 uv run python main.py --mode worldclass --no-headless
 ```
-
 ## Resume — reanudar extracciones incompletas
 
 ```bash
@@ -158,7 +160,6 @@ uv run python scripts/migrate_indexes.py
 # Reanudar — muestra tabla de progreso y extrae solo lo que falta
 uv run python main.py --mode worldclass --csv --resume
 ```
-
 Al arrancar con `--resume` el dashboard muestra:
 
 ```
@@ -168,7 +169,6 @@ Al arrancar con `--resume` el dashboard muestra:
   GASTO LEGAL      WCG - GUAYAQUIL         300   20/68      ⏳ págs 21-68 pendientes
   CERO             WC - SANTO DOMINGO      100   7/7        ✓ completo
 ```
-
 ## Scripts de utilidad
 
 ```bash
@@ -184,7 +184,6 @@ uv run python scripts/recover_failed.py --mode discovery
 # Diagnosticar un contrato específico
 uv run python scripts/debug_contract.py --url https://worldclass.systemsoca.com/vercontrato/1234
 ```
-
 ## Salidas
 
 - CSV / Excel en `output/<mode>/<sede-slug>/reports/`
@@ -220,7 +219,6 @@ Los campos del contrato se definen en `schemas/<sitio>.py`. Los campos obligator
 | `Cuotas_Saldo_Restante` | — | Número de cuotas saldo restante |
 | `Fecha_Primer_Pago_Restante` | — | Fecha primer pago restante |
 | `Comentario` | — | Historial de comentarios |
-
 ## Añadir un nuevo sitio
 
 ```bash
@@ -239,7 +237,6 @@ Los campos del contrato se definen en `schemas/<sitio>.py`. Los campos obligator
 # 4. Usar
 uv run python main.py --mode tusasalud --csv
 ```
-
 Sin tocar el scraper, el CLI, ni los scripts de utilidad.
 
 ## Análisis de logs
@@ -248,21 +245,18 @@ Sin tocar el scraper, el CLI, ni los scripts de utilidad.
 from worldclass_scraper.modules.audit import audit_logs, format_report
 print(format_report(audit_logs('logs/worldclass')))
 ```
-
 ## Tests
 
 ```bash
 uv run pytest -q        # 257 tests
 uv run pytest -v        # con detalle
 ```
-
 ## Dependencias
 
 ```bash
 uv sync                      # instalar
 uv run playwright install    # instalar Chromium
 ```
-
 ## Documentación adicional
 
 - [docs/architecture/ARCHITECTURE.md](docs/architecture/ARCHITECTURE.md)

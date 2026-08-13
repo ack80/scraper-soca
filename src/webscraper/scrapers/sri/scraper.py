@@ -113,7 +113,7 @@ class SriScraper(AbstractScraper):
         return filas
 
     def _consolidar_filas(self, bodies: list[str]) -> list[dict]:
-        """Une filas de varias páginas AJAX y asigna nro global secuencial."""
+        """Une filas de varias páginas AJAX preservando el orden original del SRI."""
         table_bodies = [
             b for b in bodies
             if "data-ri=" in b and ("tablaCompRecibidos" in b or "rich-datatable" in b)
@@ -128,11 +128,19 @@ class SriScraper(AbstractScraper):
                 page_size = len(filas_page)
             offset = page_idx * page_size
             for fila in filas_page:
-                fila["nro"] = offset + fila["_idx"] + 1
+                fila["_global_idx"] = offset + fila["_idx"]
+                fila["nro"] = fila["_global_idx"] + 1
             all_filas.extend(filas_page)
 
-        unicos = list({f["clave_acceso"]: f for f in all_filas}.values())
-        unicos.sort(key=lambda x: (x.get("fecha_emision", ""), x.get("clave_acceso", "")))
+        # deduplicar por clave_acceso conservando la primera aparición
+        seen: dict[str, dict] = {}
+        for fila in all_filas:
+            key = fila["clave_acceso"]
+            if key not in seen:
+                seen[key] = fila
+
+        # ordenar por índice global (orden original del SRI, no reordenar)
+        unicos = sorted(seen.values(), key=lambda x: x.get("_global_idx", 0))
         for i, fila in enumerate(unicos, 1):
             fila["nro"] = i
         return unicos

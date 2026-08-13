@@ -85,6 +85,40 @@ async def test_carpeta_tipo_unknown():
     assert s._carpeta_tipo("99") == "Tipo99"
 
 
+def _row_html(ri: int, clave: str) -> str:
+    return f"""
+    <tr data-ri="{ri}">
+      <td role="gridcell"><div class="ui-dt-c">{ri}</div></td>
+      <td role="gridcell"><div class="ui-dt-c">1234567890001 | EMPRESA {ri}</div></td>
+      <td role="gridcell"><div class="ui-dt-c">01-001-123456789</div></td>
+      <td role="gridcell"><div class="ui-dt-c">{clave}</div></td>
+      <td role="gridcell"><div class="ui-dt-c">2024-01-15</div></td>
+      <td role="gridcell"><div class="ui-dt-c">2024-01-10</div></td>
+      <td role="gridcell"><div class="ui-dt-c">100.00</div></td>
+      <td role="gridcell"><div class="ui-dt-c">12.00</div></td>
+      <td role="gridcell"><div class="ui-dt-c">112.00</div></td>
+      <td role="gridcell"><div class="ui-dt-c">extra1</div></td>
+      <td role="gridcell"><div class="ui-dt-c">extra2</div></td>
+    </tr>
+    """
+
+
+@pytest.mark.asyncio
+async def test_consolidar_filas_multiples_paginas():
+    s = SriScraper()
+    page1 = "tablaCompRecibidos rich-datatable " + "".join(
+        _row_html(i, f"111111111111111111111111111111111111111111{i:04d}") for i in range(50)
+    )
+    page2 = "tablaCompRecibidos rich-datatable " + "".join(
+        _row_html(i, f"222222222222222222222222222222222222222222{i:04d}") for i in range(31)
+    )
+    filas = s._consolidar_filas([page1, page2])
+    assert len(filas) == 81
+    assert filas[0]["nro"] == 1
+    assert filas[-1]["nro"] == 81
+    assert filas[50]["nro"] == 51
+
+
 @pytest.mark.asyncio
 async def test_extraer_filas():
     s = SriScraper()
@@ -223,11 +257,22 @@ async def test_export_creates_csv(tmp_path):
     s = SriScraper()
     s.schema.output_base = str(tmp_path)
     s.ruc = "1234567890001"
+    s._params = {"empresa": "worldclass", "ano": "2026", "mes": "7", "tipo": "1"}
     items = [{"nro": "1", "emisor_ruc": "123", "total": "100"}]
     path = await s.export(items)
     assert path.endswith("resultados.csv")
     import os
     assert os.path.exists(path)
+
+
+@pytest.mark.asyncio
+async def test_export_without_params_returns_empty(tmp_path):
+    s = SriScraper()
+    s.schema.output_base = str(tmp_path)
+    items = [{"nro": "1", "emisor_ruc": "123", "total": "100"}]
+    assert await s.export(items) == ""
+    import os
+    assert list(os.walk(str(tmp_path)))[0][1] == []
 
 
 @pytest.mark.asyncio

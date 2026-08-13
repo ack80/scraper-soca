@@ -6,6 +6,17 @@ dist/
 wheels/
 *.egg-info
 
+# Editor
+.cursorrules
+.clinerules
+.zed/
+
+# Perfiles de navegador persistentes
+.webscraper-profiles/
+
+# Memoria de sesiones de IA (solo ignorar raw logs si los hay)
+_memory/raw/
+
 # Virtual environments
 .venv
 

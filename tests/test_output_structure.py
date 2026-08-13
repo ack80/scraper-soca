@@ -5,10 +5,33 @@ import tempfile
 import types
 from pathlib import Path
 
+import pytest
+
 ROOT = Path(__file__).resolve().parent.parent
 SRC = ROOT / 'src'
 if str(SRC) not in sys.path:
     sys.path.insert(0, str(SRC))
+
+
+@pytest.fixture(scope="module", autouse=True)
+def _restore_sys_modules():
+    """Restaurar sys.modules tras las pruebas: _install_dummy_scraper_dependencies()
+    inyecta módulos dummy (playwright, worldclass_scraper.modules.*) y, si no se
+    limpian, corrompen otros tests en la misma sesión (p.ej. test_adapters.py)."""
+    saved = {
+        name: sys.modules.get(name)
+        for name in list(sys.modules)
+        if name.startswith(("playwright", "worldclass_scraper"))
+    }
+    yield
+    for name, mod in saved.items():
+        if mod is None:
+            sys.modules.pop(name, None)
+        else:
+            sys.modules[name] = mod
+    for name in list(sys.modules):
+        if name.startswith(("playwright", "worldclass_scraper")) and name not in saved:
+            del sys.modules[name]
 
 
 def _install_dummy_scraper_dependencies():
@@ -142,12 +165,12 @@ def _install_dummy_scraper_dependencies():
             for (sede_name, estado_name), group_rows in groups.items():
                 sede_slug = slugify(sede_name)
                 estado_slug = slugify(estado_name)
-                reports_dir = os.path.join(self.output_dir, mode, sede_slug, 'reports')
-                os.makedirs(reports_dir, exist_ok=True)
+                sede_dir = os.path.join(self.output_dir, sede_slug)
+                os.makedirs(sede_dir, exist_ok=True)
                 base = template.replace('{SEDE}', sede_slug).replace('{ESTADO}', estado_slug)
                 stem = os.path.splitext(base)[0]
                 if export_csv:
-                    path = os.path.join(reports_dir, f'{stem}_{date_suffix}.csv')
+                    path = os.path.join(sede_dir, f'{stem}_{date_suffix}.csv')
                     await asyncio.to_thread(self.exporter.export_csv, group_rows, path)
 
         async def export_combined(self, rows, mode, filename, export_csv=True, export_xlsx=False):
@@ -272,7 +295,7 @@ def test_slugified_sede_report_directory(tmp_path):
     import asyncio
     asyncio.run(run_export())
 
-    expected_dir = tmp_path / 'output' / 'worldclass' / 'wc-santo-domingo' / 'reports'
+    expected_dir = tmp_path / 'output' / 'wc-santo-domingo'
     assert expected_dir.exists()
     output_files = list(expected_dir.glob('*.csv'))
     assert len(output_files) == 1

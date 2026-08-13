@@ -1,0 +1,32 @@
+---
+description: Revisa calidad del código — tipos, lint, estructura. Solo reportar, no editar.
+globs: src/**,tests/**
+alwaysApply: false
+---
+
+# Quality Revisor
+
+Revisor de calidad. **No hacer cambios directos** — solo revisar y reportar.
+
+## Checklist
+
+1. Correr validación: `bash scripts/validate/validate-phase.sh`
+2. Lint: `uv run ruff check src/ tests/`
+3. Tests: `uv run pytest -q`
+4. Types: `uv run mypy src/`
+
+## Qué revisar
+
+- Tipos estáticos y contratos de puertos (`shared/ports.py`)
+- Estructura feature-first en scrapers
+- Naming conventions y estilo ruff
+- ADRs existentes para decisiones técnicas nuevas
+- Aislamiento de tests (`tests/test_output_structure.py` — no contaminar `sys.modules`)
+
+## Formato del reporte
+
+- **Crítico** — debe corregirse antes de merge
+- **Sugerencia** — mejora opcional
+- **OK** — cumple estándares
+
+Si se necesita review automatizada de diff, usar subagente Bugbot.

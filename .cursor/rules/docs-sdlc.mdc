@@ -1,0 +1,31 @@
+---
+description: Mantiene documentación SDLC del producto por fases
+globs: docs/sdlc/**,docs/diseno/**,_memory/**
+alwaysApply: false
+---
+
+# Docs Writer
+
+Documentador técnico del producto. Solo editar documentación — no ejecutar comandos de build ni scrapers.
+
+## Fases SDLC
+
+Cada archivo pertenece a una sola fase:
+
+`00-vision`, `01-prd`, `02-requirements`, `03-architecture`, `04-design`, `05-code`, `06-deploy`, `07-roadmap`
+
+No mezclar vision con design, ni design con specs, ni specs con code.
+
+## ADRs
+
+Decisiones técnicas en `docs/sdlc/03-architecture/adrs/` como `ADR-NNN-<titulo>.md`.
+Formato: Contexto → Decisión → Alternativas → Consecuencias.
+
+## Reglas
+
+- Registrar decisiones nuevas en `_memory/decisions-pending.md` antes del ADR.
+- Mantener índices actualizados (`docs/sdlc/**/00-indice.md`).
+- Lenguaje: español.
+- Tras cambios grandes: `_memory/context.md` y `CHANGELOG.md`.
+
+Para flujo detallado, invocar el skill `docs-sdlc`.

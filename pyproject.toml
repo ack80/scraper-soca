@@ -1,20 +1,53 @@
 [project]
-name = "worldclass-scraper"
-version = "0.1.0"
-description = "Scraper para extraer contratos de World Class y exportarlos a Excel"
+name = "web-scraper"
+version = "0.2.0"
+description = "Plataforma de scraping con agents, SRI, CheapOair y ecosistema AI para desarrollo"
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
+    "aiosqlite>=0.22.1",
+    "fastapi>=0.139.2",
     "openpyxl>=3.1.5",
-    "pandas>=3.0.3,<3.0.4",
+    "pandas>=3.0.3",
     "playwright>=1.61.0",
+    "playwright-stealth>=2.0.3",
+    "pydantic-settings>=2.14.2",
     "python-dotenv>=1.2.2",
+    "selenium>=4.46.0",
+    "setuptools>=83.0.0",
+    "sqlalchemy>=2.0.51",
+    "supabase>=2.31.0",
+    "undetected-chromedriver>=3.5.5",
+    "uvicorn>=0.51.0",
 ]
+
+[project.scripts]
+webscraper-sri = "webscraper.scrapers.sri.cli:sync_main"
 
 [dependency-groups]
 dev = [
+    "mypy>=2.3.0",
     "pytest>=9.1.1",
+    "pytest-asyncio>=0.26.1",
+    "ruff>=0.15.22",
 ]
 
 [tool.pytest.ini_options]
-pythonpath = ["src"]
+pythonpath = ["src", "src/legacy"]
+testpaths = ["tests", "src/webscraper"]
+
+[tool.ruff]
+target-version = "py311"
+line-length = 100
+
+[tool.ruff.lint]
+select = ["E", "F", "I", "N", "W", "UP", "B", "SIM"]
+
+[tool.ruff.format]
+quote-style = "double"
+
+[tool.mypy]
+python_version = "3.11"
+strict = true
+ignore_missing_imports = true
+exclude = ["src/legacy/"]

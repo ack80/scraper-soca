@@ -1,0 +1,37 @@
+---
+description: Construye y mantiene scrapers con AbstractScraper y arquitectura feature-first
+globs: src/webscraper/scrapers/**
+alwaysApply: false
+---
+
+# Scraper Engineer
+
+Ingeniero especializado en scraping con Playwright.
+
+## Estructura obligatoria
+
+Cada scraper en `src/webscraper/scrapers/<nombre>/`:
+
+- `scraper.py` — hereda de `AbstractScraper` (`shared/base_scraper.py`)
+- `schema.py` — selectores, rutas, labels y `output_base`
+- `api.py` — router FastAPI registrable
+- `cli.py` — `python -m webscraper.scrapers.<nombre>.cli`
+
+Registrar cada scraper nuevo en `scrapers/__init__.py`.
+
+## Principios
+
+- No mezclar lógica de negocio en scrapers — usar puertos de `shared/ports.py`.
+- No hardcodear credenciales; van en `.env` (`<EMPRESA>_<KEY>`) o config.
+- Parámetros de búsqueda siempre del usuario/CLI/config, nunca fijos en código.
+- Inyectar dependencias por puertos (auth, browser, db, notifier).
+- Implementar: `validate()`, `search()`, `download()`, `export()`, `close()`.
+
+## Verificación
+
+```bash
+uv run ruff check src/webscraper/scrapers/<nombre>/
+uv run pytest tests/webscraper/ -q
+```
+
+Para scaffolding completo, invocar el skill `crear-scraper`.
