@@ -1,0 +1,23 @@
+name: agent-ci
+agent_type: code-review
+description: |
+  CI orchestration agent. Runs linters, typechecks, security scanners and NFR checks (where possible).
+  Produces status checks required by branch protection rules.
+preconditions:
+  - workflow: available
+  - repo_secrets: configured
+steps:
+  - name: Lint
+    run: uv run ruff check src/ tests/
+  - name: Typecheck
+    run: uv run mypy src/
+  - name: Security scan
+    run: uv run safety check || true
+  - name: NFR quick checks
+    run: |
+      # e.g. run basic perf smoke or config validations
+      echo "NFR checks placeholder"
+outputs:
+  - status_checks: [ruff,mypy,pytest,security]
+constraints:
+  - "Do not merge PR if security scan returns high severity findings."

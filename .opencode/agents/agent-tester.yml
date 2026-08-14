@@ -1,0 +1,19 @@
+name: agent-tester
+agent_type: task
+description: |
+  Agente de pruebas: genera y ejecuta casos de prueba (unit/integration), reporta fallos y bloquea PRs
+  que no cumplan criterios. Integra con test runners (pytest) y reportes de cobertura.
+preconditions:
+  - pr_open: true
+  - tests_present: true
+steps:
+  - name: Run unit tests
+    run: uv run pytest -q
+  - name: Run subset integration tests
+    run: uv run pytest tests/webscraper/ -q -k "not slow"
+  - name: Report
+    instruction: "Post results as PR comment and update issue with status: pass/fail"
+outputs:
+  - test_report: path/to/report.json
+constraints:
+  - "If tests fail, create issue and block merge; do not auto-fix flakiness without human approval."

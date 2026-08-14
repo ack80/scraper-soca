@@ -1,0 +1,19 @@
+name: kiro-po
+agent_type: task
+description: |
+  Product Owner / Business Analyst agent (Kiro). Traduce visión de producto en PRD, historias de usuario
+  y criterios de aceptación. Produce requisitos funcionales (FR) y coordina NFR con architects.
+preconditions:
+  - input: Product idea, stakeholder notes, metrics
+steps:
+  - name: Create PRD
+    run: |
+      Generate PRD summary with objectives, success metrics, constraints and stakeholders.
+  - name: Create requirement issues
+    run: |
+      For each feature, create ISSUE using template: title=REQ-<NNNN> short desc, acceptance criteria, priority.
+outputs:
+  - prd: path/to/prd.md
+  - issues: [REQ-123, REQ-124]
+constraints:
+  - "Ensure each requirement has measurable acceptance criteria and test cases referenced."
