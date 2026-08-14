@@ -1,0 +1,35 @@
+name: Check Co-author trailers
+
+on:
+  pull_request:
+  push:
+    branches:
+      - main
+      - develop
+
+jobs:
+  check-coauthor:
+    name: Check for Co-authored-by: Copilot in commits
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Check commits for Co-authored-by: Copilot
+        run: |
+          set -euo pipefail
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            echo "Pull request event: comparing with base"
+            BASE_SHA="${{ github.event.pull_request.base.sha }}"
+            RANGE="${BASE_SHA}..HEAD"
+          else
+            echo "Push event: checking recent commits"
+            RANGE="HEAD~20..HEAD"
+          fi
+          echo "Checking commits in range: $RANGE"
+          if git log --pretty=%B $RANGE | grep -iE '^Co-authored-by:.*Copilot' >/dev/null; then
+            echo "::error::Found Co-authored-by: Copilot in commit messages"
+            git log --pretty=%B $RANGE | grep -iE '^Co-authored-by:.*Copilot' | sed 's/^/  /'
+            exit 1
+          fi
+          echo "No Co-authored-by: Copilot found in commits"

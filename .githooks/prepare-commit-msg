@@ -1,0 +1,22 @@
+#!/bin/sh
+# Hook to remove Co-authored-by: Copilot lines from commit messages
+# Usage: configure git with `git config core.hooksPath .githooks`
+
+COMMIT_MSG_FILE="$1"
+
+# Safety: if KEEP_COPILOT_COAUTHOR is set, do not strip
+if [ -n "$KEEP_COPILOT_COAUTHOR" ]; then
+  exit 0
+fi
+
+# Delete lines containing 'Co-authored-by: ...Copilot' (case-insensitive)
+# Use grep for portability
+if [ -f "$COMMIT_MSG_FILE" ]; then
+  tmpfile=$(mktemp)
+  grep -v -i -E '^Co-authored-by:.*Copilot' "$COMMIT_MSG_FILE" > "$tmpfile" || true
+  cat "$tmpfile" > "$COMMIT_MSG_FILE"
+  rm -f "$tmpfile"
+fi
+
+exit 0
+

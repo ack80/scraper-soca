@@ -25,6 +25,13 @@ Políticas al modificar código
 - No incluir credenciales en el código; usar `.env` y perfiles en `~/.webscraper-profiles/`.
 - Seguir estilo: line-length=100, double quotes.
 - Cuando se hagan commits/PRs, ejecutar los comandos de arriba y documentar la verificación en la descripción del PR.
+- No añadir automáticamente "Co-authored-by: Copilot" a commits. Reglas aplicadas:
+  - Local: instalar el hook Git `.githooks/prepare-commit-msg` y configurar `git config core.hooksPath .githooks` para eliminar líneas "Co-authored-by:.*Copilot" en los mensajes de commit.
+  - CI: el workflow `.github/workflows/check-coauthor.yml` falla si algún commit en el PR contiene "Co-authored-by: Copilot".
+  - Si se necesita preservar la coautoría para un caso especial, exportar `KEEP_COPILOT_COAUTHOR=1` localmente antes de commitear para omitir el hook.
+  - Corrección: para quitar la línea de commits ya enviados, rehacer el mensaje del commit y forzar push (usar con cuidado):
+    git commit --amend -m "$(git log -1 --pretty=%B | sed '/^Co-authored-by:/d')" && git push --force <remote> <branch>
+
 
 Agentes y configuración relacionada
 - Copilot lee: `AGENTS.md`, `.github/copilot-instructions.md`, `.opencode/` y `.cursor/` (si existen).
