@@ -7,7 +7,7 @@ from webscraper.scrapers.systemsoca.schema import BaseTenant
 from webscraper.scrapers.systemsoca.tenants.discovery import DiscoveryTenant
 from webscraper.scrapers.systemsoca.tenants.worldclass import WorldclassTenant
 from webscraper.shared.auth.form_auth import FormAuth
-from webscraper.shared.base_scraper import AbstractScraper
+from webscraper.shared.browser_scraper import BrowserScraper
 from webscraper.shared.config import settings
 from webscraper.shared.ports import AuthPort, BrowserPort, ScraperResult
 
@@ -17,7 +17,7 @@ TENANTS: dict[str, type[BaseTenant]] = {
 }
 
 
-class SystemsocaScraper(AbstractScraper):
+class SystemsocaScraper(BrowserScraper):
     name = "systemsoca"
     label = "Systemsoca — Gestión de Contratos"
     version = "1.0.0"

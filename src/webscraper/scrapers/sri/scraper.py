@@ -7,7 +7,7 @@ import re
 
 from webscraper.scrapers.sri.schema import TIPOS_COMPROBANTE, SriSchema
 from webscraper.shared.auth.keycloak import KeycloakAuth
-from webscraper.shared.base_scraper import AbstractScraper
+from webscraper.shared.browser_scraper import BrowserScraper
 from webscraper.shared.config import settings
 from webscraper.shared.ports import AuthPort, BrowserPort, ScraperResult
 
@@ -41,7 +41,7 @@ def clean_profile_state(profile_dir: str) -> None:
                 os.remove(os.path.join(sessions_dir, name))
 
 
-class SriScraper(AbstractScraper):
+class SriScraper(BrowserScraper):
     name = "sri"
     label = "SRI Comprobantes Electrónicos"
     version = "2.0.0"
@@ -55,12 +55,8 @@ class SriScraper(AbstractScraper):
             selector_password=self.schema.selector_password,
             selector_submit=self.schema.selector_submit,
         )
-        self._page = None
-        self._ctx = None
-        self._playwright = None
         self._params: dict = {}
         self.ruc: str = ""
-        self.password: str = ""
 
     # ── helpers ──────────────────────────────────────────────────────
 

@@ -4,22 +4,21 @@ from pathlib import Path
 
 from webscraper.scrapers.booking.schema import BookingSchema
 from webscraper.shared.auth.booking_auth import BookingAuth
-from webscraper.shared.base_scraper import AbstractScraper
+from webscraper.shared.browser_scraper import BrowserScraper
 from webscraper.shared.config import settings
 from webscraper.shared.ports import AuthPort, BrowserPort, ScraperResult
 
 
-class BookingScraper(AbstractScraper):
+class BookingScraper(BrowserScraper):
     name = "booking"
     label = "Booking.com — Hoteles"
     version = "1.0.0"
+    profile_name = "booking"
 
     def __init__(self, auth: AuthPort | None = None, browser: BrowserPort | None = None):
         super().__init__(auth=auth, browser=browser)
         self.schema = BookingSchema()
         self._default_auth = BookingAuth()
-        self.email: str = ""
-        self.password: str = ""
 
     def _load_creds(self):
         if not self.email or not self.password:

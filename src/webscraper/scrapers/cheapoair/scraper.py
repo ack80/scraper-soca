@@ -4,15 +4,16 @@ from pathlib import Path
 
 from webscraper.scrapers.cheapoair.schema import CheapOairSchema
 from webscraper.shared.auth.google_oauth import GoogleOAuth
-from webscraper.shared.base_scraper import AbstractScraper
+from webscraper.shared.browser_scraper import BrowserScraper
 from webscraper.shared.config import settings
 from webscraper.shared.ports import AuthPort, BrowserPort, ScraperResult
 
 
-class CheapOairScraper(AbstractScraper):
+class CheapOairScraper(BrowserScraper):
     name = "cheapoair"
     label = "CheapOair — Vuelos y Hoteles"
     version = "1.0.0"
+    profile_name = "cheapoair"
 
     def __init__(self, auth: AuthPort | None = None, browser: BrowserPort | None = None):
         super().__init__(auth=auth, browser=browser)
@@ -23,9 +24,6 @@ class CheapOairScraper(AbstractScraper):
             continue_google_sel=self.schema.continue_google,
             logged_indicator_sel=self.schema.logged_indicator,
         )
-        self._page = None
-        self.email: str = ""
-        self.password: str = ""
 
     # ── helpers ──────────────────────────────────────────────────────
 
