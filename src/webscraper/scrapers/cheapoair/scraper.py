@@ -148,6 +148,9 @@ class CheapOairScraper(AbstractScraper):
             raw=html,
         )
 
+    async def close(self) -> None:
+        pass
+
 
 # Registrar scraper
 from webscraper.scrapers import register  # noqa: E402

@@ -14,6 +14,9 @@ class ConcreteScraper(AbstractScraper):
     async def search(self, params: dict) -> ScraperResult | None:
         return ScraperResult(source="test", data=[], files=[], raw=None)
 
+    async def close(self) -> None:
+        pass
+
 
 @pytest.mark.asyncio
 async def test_validate():

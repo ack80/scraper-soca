@@ -145,7 +145,14 @@ class BookingScraper(AbstractScraper):
             finally:
                 await ctx.close()
 
+    async def close(self) -> None:
+        pass
 
+
+# Registrar scraper
+from webscraper.scrapers import register  # noqa: E402
+
+register(BookingScraper())
 # Registrar scraper
 from webscraper.scrapers import register  # noqa: E402
 
