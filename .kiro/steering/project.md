@@ -1,82 +1,64 @@
-# Web Scraper Platform — Contexto para Kiro
+# Contexto del proyecto para Kiro
 
-Plataforma de scraping (Python 3.14, `uv`) con scrapers para SRI, CheapOair, Booking, Systemsoca y agentes IA. El scraper legacy de worldclass fue migrado a la nueva arquitectura.
+## Fuentes de verdad — leer en este orden
 
-## Fuentes de verdad
+| Fuente | Qué contiene | Para qué |
+|--------|-------------|----------|
+| `AGENTS.md` | Reglas de comportamiento, comandos, restricciones | Cómo trabajar en este repo |
+| `_memory/context.md` | Estado actual del proyecto, decisiones tomadas, qué sigue | Dónde estamos hoy |
+| `docs/sdlc/` | Documentación del producto por fase | Qué estamos construyendo y por qué |
 
-| Recurso | Ubicación |
-|---------|-----------|
-| Guía completa del proyecto | `AGENTS.md` |
-| Contexto de sesiones IA | `_memory/context.md` |
-| Documentación SDLC | `docs/sdlc/` (8 fases: `00-vision` … `07-roadmap`) |
-| Config OpenCode | `opencode.jsonc`, `.opencode/` |
-| Config Cursor | `.cursor/rules/`, `.cursor/skills/`, `.cursor/mcp.json` |
+**`docs/sdlc/` es la única fuente de verdad del ciclo de desarrollo.**
+Todo artefacto de producto vive ahí. Las configs de herramientas son desechables; la documentación del producto no.
 
-**Leer siempre en este orden**: `AGENTS.md` → `_memory/context.md` → `docs/sdlc/` según la tarea.
+## Estructura de docs/sdlc/
 
-## Comandos esenciales
+| Fase | Carpeta | Responsable |
+|------|---------|-------------|
+| Visión | `00-vision/` | Agente PO (Kiro) |
+| Discovery (PRD) | `01-discovery/` | Agente PO (Kiro) |
+| Requisitos FR/NFR | `02-requirements/` | Agente PO (Kiro) |
+| Arquitectura / ADRs | `03-architecture/` | OpenCode (arquitecto) |
+| Diseño funcional | `04-design/` | Agente BA (Kiro) |
+| Implementación | `05-implementation/` | OpenCode (coder) |
+| Deploy | `06-deploy/` | Copilot CLI / OpenCode (devops) |
+| Roadmap | `07-roadmap/` | Agente PO (Kiro) |
 
-```bash
-uv run pytest -q                          # tests
-uv run ruff check src/ tests/            # lint
-uv run mypy src/                         # typecheck
-uv run python -m webscraper.scrapers.sri.cli   # CLI SRI
-uv run python main.py                    # API FastAPI
-```
+## Rol de Kiro en el flujo
 
-Tras cambios en un scraper específico:
-```bash
-uv run pytest tests/webscraper/ -q
-uv run ruff check src/webscraper/scrapers/<scraper>/
-```
-
-## Arquitectura
+Kiro es **Product Owner y Business Analyst**.
+No escribe código. Genera artefactos en `docs/sdlc/` para que las otras herramientas los consuman.
 
 ```
-src/webscraper/
-  scrapers/<nombre>/  → feature-first: scraper.py, schema.py, api.py, cli.py
-  shared/             → config (pydantic-settings), ports, auth, base_scraper
-  adapters/           → browser (Playwright), database, notifiers
-  agents/             → CounterAgent (scatter-gather)
-  api/                → routers FastAPI
-src/legacy/
-  worldclass_scraper/ → archivado, no activo
-tests/webscraper/
-scripts/validate/     → validación SDLC
-docs/sdlc/
-_memory/
+Kiro genera artefacto → docs/sdlc/<fase>/<feature>.md
+        ↓
+Usuario revisa y aprueba
+        ↓
+¿Aprobado? → pasa a la herramienta siguiente
+¿No?       → itera con Kiro
 ```
 
-## Reglas críticas
+El usuario es el quality gate. Nada pasa sin su aprobación.
 
-- No eliminar archivos sin orden explícita del usuario.
-- No modificar código sin leer el contexto completo del módulo.
-- Preguntar antes de ejecutar contra SRI real (producción) o imprimir.
-- No lanzar scrapers por iniciativa propia.
-- Mantener estilo: ruff, `line-length=100`, `quote-style=double`.
-- No agregar comentarios al código salvo que sean necesarios.
-- Actualizar `_memory/context.md` y `CHANGELOG.md` tras cambios relevantes.
-- Los tests pueden contaminar `sys.modules` — no romper el aislamiento entre tests.
-- Credenciales en `.env` por empresa (`EMPRESA_SRI_RUC`, `EMPRESA_SRI_PASSWORD`). Nunca en código.
+## Agentes disponibles en Kiro
 
-## Scrapers activos
+| Agente | Cómo invocar | Produce en |
+|--------|-------------|------------|
+| Product Owner | `#product-owner` o "actúa como PO" | `00-vision/`, `02-requirements/`, `07-roadmap/` |
+| Business Analyst | `#business-analyst` o "actúa como BA" | `04-design/`, `05-testing/` |
 
-| Scraper | Estado | CLI |
-|---------|--------|-----|
-| SRI | ✅ Producción | `uv run webscraper-sri --empresa <name> --ano <YYYY> --mes <M> --tipo <T>` |
-| CheapOair | ✅ Funcional | Google OAuth |
-| Booking | ✅ Funcional | Google OAuth |
-| Systemsoca (worldclass/discovery) | ✅ Migrado | `uv run python main.py --mode worldclass` |
+## Flujo completo de herramientas
 
-## Añadir un scraper nuevo
+```
+Kiro (PO/BA)     → docs/sdlc/02-requirements/ y 04-design/
+        ↓ usuario aprueba
+OpenCode         → src/ (implementa desde 04-design/)
+        ↓ usuario aprueba
+Cursor           → src/ (refactoriza, deuda técnica)
+        ↓ usuario aprueba
+Copilot CLI      → git, PRs, issues, repo
+```
 
-1. Crear `src/webscraper/scrapers/<nombre>/` con `scraper.py`, `schema.py`, `api.py`, `cli.py`
-2. Heredar de `AbstractScraper` (`shared/base_scraper.py`)
-3. Registrar en `scrapers/__init__.py`
-4. Para Systemsoca: crear `src/worldclass_scraper/schemas/<nombre>.py` y registrar en `schemas/__init__.py`
-
-## Estado actual (2026-08-12)
-
-- 442 tests pasando
-- AuditPort + adapters: pendiente
-- Gateway /api/v1/: pendiente
+Cada herramienta lee `AGENTS.md` y `_memory/context.md` como base.
+Cada herramienta lee la fase de `docs/sdlc/` que le corresponde.
+Ninguna herramienta duplica contexto — todas apuntan a las mismas fuentes.

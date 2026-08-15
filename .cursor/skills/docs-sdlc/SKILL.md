@@ -10,8 +10,8 @@ description: Escribe o actualiza documentación del producto por fases SDLC en d
 Cada archivo de `docs/sdlc/` pertenece a una sola fase:
 
 ```
-00-vision, 01-prd, 02-requirements, 03-architecture,
-04-design, 05-code, 06-deploy, 07-roadmap
+00-vision, 01-discovery, 02-requirements, 03-architecture,
+04-design, 05-implementation, 06-deploy, 07-roadmap
 ```
 
 No mezclar vision con design, ni design con specs, ni specs con code.

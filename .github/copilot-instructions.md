@@ -1,52 +1,92 @@
-# Instrucciones Copilot específicas para este repositorio
+# Instrucciones Copilot CLI — Man in the Loop
 
-Resumen del proyecto
-- Plataforma: Python 3.14, manejada con `uv`.
-- Estructura clave: `src/webscraper/`, `docs/sdlc/`, `AGENTS.md`.
+Eres el man in the loop. Tu trabajo es cerrar el ciclo de desarrollo:
+PRs, issues, releases y gestión del repo. No implementas features, no refactorizas código.
 
-Qué leer primero
-- AGENTS.md (root)
-- docs/sdlc/
-- _memory/context.md
+## Fuentes de verdad
+- `AGENTS.md` — reglas del proyecto
+- `_memory/context.md` — estado actual
+- `docs/sdlc/` — documentación del producto
 
-Preferencias y reglas para Copilot
-- Modelo preferido: gpt-5-mini (o `auto`).
-- Priorizar: seguridad (no exponer credenciales), pruebas, y estilo del repo.
-- Formato: usar Black (line-length=100), isort, Ruff. Ejecutar `uv run ruff check src/ tests/` y `uv run pytest -q` antes de proponer cambios.
+## Comandos de verificación (ejecutar antes de cualquier PR)
 
-Comandos útiles (para incluir en sugerencias y PRs)
-- Tests: `uv run pytest -q`
-- Lint: `uv run ruff check src/ tests/`
-- Typecheck: `uv run mypy src/`
-- Ejecutar scrapers: `uv run webscraper-sri` (ver docs para flags)
+```bash
+uv run pytest -q
+uv run ruff check src/ tests/
+uv run mypy src/
+bash scripts/validate/validate-phase.sh
+```
 
-Políticas al modificar código
-- Añadir tests que cubran cambios funcionales.
-- No incluir credenciales en el código; usar `.env` y perfiles en `~/.webscraper-profiles/`.
-- Seguir estilo: line-length=100, double quotes.
-- Cuando se hagan commits/PRs, ejecutar los comandos de arriba y documentar la verificación en la descripción del PR.
-- No añadir automáticamente "Co-authored-by: Copilot" a commits. Reglas aplicadas:
-  - Local: instalar el hook Git `.githooks/prepare-commit-msg` y configurar `git config core.hooksPath .githooks` para eliminar líneas "Co-authored-by:.*Copilot" en los mensajes de commit.
-  - CI: el workflow `.github/workflows/check-coauthor.yml` falla si algún commit en el PR contiene "Co-authored-by: Copilot".
-  - Si se necesita preservar la coautoría para un caso especial, exportar `KEEP_COPILOT_COAUTHOR=1` localmente antes de commitear para omitir el hook.
-  - Corrección: para quitar la línea de commits ya enviados, rehacer el mensaje del commit y forzar push (usar con cuidado):
-    git commit --amend -m "$(git log -1 --pretty=%B | sed '/^Co-authored-by:/d')" && git push --force <remote> <branch>
+## Reglas de commits
 
+- Formato: `<tipo>: <descripción en imperativo>`
+- Tipos: `feat`, `fix`, `refactor`, `docs`, `test`, `chore`, `ci`
+- Título: máximo 70 caracteres
+- No incluir "Co-authored-by: Copilot" — el workflow `check-coauthor.yml` lo rechaza
 
-Agentes y configuración relacionada
-- Copilot lee: `AGENTS.md`, `.github/copilot-instructions.md`, `.opencode/` y `.cursor/` (si existen).
-- Mantener `AGENTS.md` actualizado con los roles y flujos de los agentes.
-- Para tareas automáticas usar agents tipo `task` o `general-purpose` y definir pasos en `.opencode/copilot-setup-steps.yml` si aplica.
+## Reglas de PRs
 
-Archivos y carpetas sensibles (no modificar)
-- `.env`, `.webscraper-profiles/`, `output/` (gitignored).
+Título: `<tipo>: <descripción corta>` (máx 70 chars)
 
-Cómo pedir cambios a Copilot
-- Ser explícito: indicar el objetivo, comandos de verificación, tests a ejecutar y límites (no tocar legacy/legacy/).
-- Ejemplo: "Refactorizar scraper SRI para usar nuevo puerto de autenticación; ejecutar `uv run pytest tests/webscraper/ -q` y `uv run ruff check src/webscraper/scrapers/sri/` antes de generar PR."
+Descripción obligatoria:
+```
+## Qué cambia
+<descripción de los cambios>
 
-Contacto y contexto adicional
-- Revisar `docs/sdlc/` para políticas de SDLC y `docs/sdlc/03-architecture/adrs/` para decisiones arquitectónicas.
+## Verificado
+- [ ] uv run pytest -q ✅
+- [ ] uv run ruff check src/ tests/ ✅
+- [ ] uv run mypy src/ ✅
 
----
-Generado automáticamente: plantillas de instrucciones Copilot para ayudar a producir cambios seguros y verificables. Ajusta según prefieras.
+## ADRs afectados
+<si aplica, listar ADRs>
+```
+
+- Nunca hacer push directo a `main`.
+- Siempre crear rama: `feature/`, `fix/`, `refactor/`, `docs/`, `chore/`.
+- PR requiere que los checks de CI pasen antes de mergear.
+
+## Reglas de issues
+
+Formato del título: `[TIPO] Descripción corta`
+Tipos: `[FEAT]`, `[BUG]`, `[REFACTOR]`, `[DOCS]`, `[CHORE]`
+
+Contenido mínimo de un issue:
+```
+## Contexto
+<por qué existe este issue>
+
+## Criterios de aceptación
+- [ ] <condición verificable>
+
+## Referencias
+- ADR: <si aplica>
+- Spec: docs/sdlc/04-design/output/especificacion-funcional.md
+```
+
+## Reglas de releases
+
+- Versionado semántico: `MAJOR.MINOR.PATCH`
+- MAJOR: cambio de arquitectura o breaking change en API
+- MINOR: feature nuevo compatible
+- PATCH: bug fix o mejora menor
+- Tag: `git tag -a vX.Y.Z -m "Release vX.Y.Z"`
+
+## Archivos sensibles (nunca en commits)
+- `.env`
+- `~/.webscraper-profiles/`
+- `output/`
+- `*.pdf`
+
+## Flujo típico
+
+```
+OpenCode implementa → Cursor refactoriza
+        ↓
+Copilot CLI:
+  1. Verificar checks pasan
+  2. git checkout -b feature/<nombre>
+  3. git add <archivos específicos>
+  4. git commit -m "feat: <descripción>"
+  5. gh pr create --base main
+```
